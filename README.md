@@ -561,7 +561,7 @@ Java's default.
 ## Testing
 
 [`molecule/default/`](molecule/default/) runs the role against two real KVM VMs cloned from the
-Proxmox test lab's fleet onto its isolated labnet network — SELinux enforcing, firewalld running,
+Proxmox test lab's fleet onto its isolated labnet network — SELinux enforcing,
 each VM with its own kernel. The pipeline is a generator to stdout (`molecule`), so no fixture
 service is needed; the point is the machinery around it: pipeline rendering and validation, the
 API, the service, and a second converge that must change nothing. converge is the repo's own

@@ -1,7 +1,7 @@
 ---
 # Tests run on the Proxmox test lab: two real KVM VMs cloned from the lab
 # fleet onto the isolated labnet network (EL release chosen by LAB_TEMPLATE),
-# SELinux enforcing and firewalld running — the paths containers never could.
+# SELinux enforcing — the paths containers never could.
 # converge.yml is a wrapper around the repo's own examples/playbook.yml; the
 # pipeline comes from the inline group_vars below: a generator to stdout, so
 # no Elasticsearch fixture is needed (the examples' es-output template is an
