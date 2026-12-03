@@ -22,8 +22,10 @@ pipeline.ecs_compatibility: {{ logstash_pipeline_defaults.ecs_compatibility | to
 EOF
 chown -R logstash:logstash "$work_dir"
 
-# Small heap so validation does not compete with the running instance
-export LS_JAVA_OPTS="-Xms{{ logstash_pipeline_validate_heap }} -Xmx{{ logstash_pipeline_validate_heap }} -Djava.io.tmpdir=$work_dir/tmp"
+# Small heap so validation does not compete with the running instance.
+# Options given later on the command line win, so keep any LS_JAVA_OPTS the
+# service environment supplies (custom properties, truststores) in front.
+export LS_JAVA_OPTS="${LS_JAVA_OPTS:-} -Xms{{ logstash_pipeline_validate_heap }} -Xmx{{ logstash_pipeline_validate_heap }} -Djava.io.tmpdir=$work_dir/tmp"
 
 runuser -u logstash -- "{{ logstash_home }}/bin/logstash" \
   --path.settings "$work_dir/settings" \

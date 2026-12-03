@@ -1,4 +1,15 @@
 ---
+- name: System | Create Logstash data and log directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: logstash
+    group: logstash
+    mode: "0750"
+  loop:
+    - "{{ logstash_path_data }}"
+    - "{{ logstash_path_logs }}"
+
 # jvm.options points java.io.tmpdir here (see logstash_tmp_dir)
 - name: System | Create Java's temporary directory
   ansible.builtin.file:

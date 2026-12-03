@@ -129,7 +129,7 @@ Enabled-state changes and content overrides made with `subscription-manager` are
 ```
 examples/
 ├── ansible.cfg                      # SSH settings for slow links, roles/collections paths
-├── requirements.yml                 # this role + ansible.posix
+├── requirements.yml                 # this role + required collections
 ├── playbook.yml
 ├── templates/logstash/              # pipeline templates referenced from logstash_pipelines
 └── inventory/
@@ -163,7 +163,7 @@ mkdir -p roles && ln -s ../.. roles/logstash
 
 **Before Logstash can write,** create a `logstash_internal` user in Elasticsearch with a role that can write `logs-*` data streams. The [ansible-role-elasticsearch](https://github.com/jmaughmer/ansible-role-elasticsearch) example defines a matching `logstash_writer` role. Then put the user's password in `vault_logstash_es_password`.
 
-Useful tags: `logstash_pipelines`, `logstash_config`, `logstash_queues`, `logstash_keystore`, `logstash_plugins`, `logstash_tls`.
+Useful tags: `logstash_pipelines`, `logstash_config`, `logstash_queues`, `logstash_keystore`, `logstash_plugins`, `logstash_tls`. Every targeted tag run also reaches the service and rolling-restart phase, so a change that requires a restart is actually applied to running hosts (unless `logstash_restart_on_change: false`, which leaves the restart to you).
 
 ## Pipelines
 
@@ -218,6 +218,8 @@ logstash_pipelines:
 | `restart` | Changes are applied with a rolling restart. Requires `logstash_config_reload_automatic: false`. |
 
 With `reload`, pipeline changes reach every host at about the same time, and unchanged pipelines keep running. Use `restart` to roll pipeline changes out one batch at a time.
+
+These checks read Logstash's HTTP API. With `logstash_api_enabled: false` the role cannot verify pipeline readiness or reload success and only waits for the `logstash` systemd unit to report `active` after a start or restart (see Notes and caveats).
 
 ## Persisted queues and dead letter queues
 
@@ -550,6 +552,7 @@ Java's default.
 ## Notes and caveats
 
 - **Check mode** is not supported for first-time installs, because pipeline validation and the plugin and keystore CLIs need the Logstash binaries. It works on hosts where Logstash is already installed.
+- **`logstash_api_enabled: false`** turns off the HTTP API Logstash otherwise exposes on `api.http.host:api.http.port`. The role then cannot verify pipeline readiness or reload success through `/_node/stats`; after a start or restart it falls back to checking that the `logstash` systemd unit reports `active`, and pipeline reload verification is skipped.
 
 ## Variables
 
@@ -575,7 +578,7 @@ its own config files. Nothing lab-specific is in this repo beyond the fleet temp
 default VMID band (9305–9306); hosts, tokens and subnets never leave the control machine. The Test
 Lab project's `molecule-labnet/` directory documents the lab itself. Each VM gets 3 GB (the
 driver's memory passthrough). `LAB_TEMPLATE` picks the guest release (default `template-alma9`;
-also `template-alma10` or `template-alma8`):
+also `template-alma10`):
 
 ```bash
 molecule test                                   # AlmaLinux 9, SELinux enforcing

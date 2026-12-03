@@ -59,7 +59,17 @@
 
 # The filesystem and free space come from df on each queue's base directory
 # (created above). Ansible's mount facts can leave a filesystem out, such as a
-# container's overlay root.
+# container's overlay root. In check mode the base directories above were not
+# created, so df runs only when they all exist already.
+- name: Queues | Check queue base directories exist
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ _ls_pq | map(attribute='dir') | map('dirname') | unique | list }}"
+  register: _ls_pq_dir_stat
+  when:
+    - logstash_queue_disk_check | bool
+    - _ls_pq | length > 0
+
 - name: Queues | Measure free space on the queue filesystems
   ansible.builtin.command:
     argv: "{{ ['df', '--block-size=1', '--output=target,avail', '--'] + (_ls_pq | map(attribute='dir') | map('dirname') | unique | list) }}"
@@ -69,6 +79,7 @@
   when:
     - logstash_queue_disk_check | bool
     - _ls_pq | length > 0
+    - _ls_pq_dir_stat.results | selectattr('stat.exists') | list | length == (_ls_pq_dir_stat.results | length)
 
 # Space still needed per filesystem = sum(max_bytes - bytes already used by that queue)
 - name: Queues | Sum queue capacity per filesystem
@@ -89,7 +100,9 @@
   loop: "{{ _ls_pq }}"
   loop_control:
     label: "{{ item.id }}"
-  when: logstash_queue_disk_check | bool
+  when:
+    - logstash_queue_disk_check | bool
+    - _ls_pq_df is not skipped
 
 - name: Queues | Verify filesystems can hold every persisted queue
   ansible.builtin.assert:
@@ -103,4 +116,6 @@
   loop: "{{ _ls_pq_by_mount | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
-  when: logstash_queue_disk_check | bool
+  when:
+    - logstash_queue_disk_check | bool
+    - _ls_pq_df is not skipped

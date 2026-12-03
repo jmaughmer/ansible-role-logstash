@@ -53,7 +53,7 @@
 - name: Manage fapolicyd trust
   ansible.builtin.import_tasks: fapolicyd.yml
   when: (logstash_fapolicyd_trust | string | lower) != 'false'
-  tags: [logstash, logstash_plugins, logstash_pipelines]
+  tags: [logstash, logstash_plugins, logstash_pipelines, logstash_config]
 
 - name: Render settings
   ansible.builtin.import_tasks: configure.yml
@@ -67,12 +67,36 @@
 # restart of running hosts that need it (orchestrated from the first host).
 - name: Start service and apply pipeline reloads
   ansible.builtin.import_tasks: service.yml
-  tags: [logstash, logstash_service, logstash_pipelines]
+  tags:
+    - logstash
+    - logstash_service
+    - logstash_pipelines
+    - logstash_config
+    - logstash_keystore
+    - logstash_tls
+    - logstash_plugins
+    - logstash_system
 
 - name: Rolling restart
   ansible.builtin.include_tasks:
     file: rolling_restart.yml
     apply:
-      tags: [logstash, logstash_service]
+      tags:
+        - logstash
+        - logstash_service
+        - logstash_pipelines
+        - logstash_config
+        - logstash_keystore
+        - logstash_tls
+        - logstash_plugins
+        - logstash_system
   when: inventory_hostname == ansible_play_hosts | first
-  tags: [logstash, logstash_service]
+  tags:
+    - logstash
+    - logstash_service
+    - logstash_pipelines
+    - logstash_config
+    - logstash_keystore
+    - logstash_tls
+    - logstash_plugins
+    - logstash_system

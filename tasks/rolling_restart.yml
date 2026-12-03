@@ -17,7 +17,18 @@
   when: _ls_roll_batches | length > 0
 
 - name: Rolling restart | Process batches
-  ansible.builtin.include_tasks: restart_batch.yml
+  ansible.builtin.include_tasks:
+    file: restart_batch.yml
+    apply:
+      tags:
+        - logstash
+        - logstash_service
+        - logstash_pipelines
+        - logstash_config
+        - logstash_keystore
+        - logstash_tls
+        - logstash_plugins
+        - logstash_system
   loop: "{{ _ls_roll_batches }}"
   loop_control:
     loop_var: _ls_batch

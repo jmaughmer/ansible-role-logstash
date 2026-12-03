@@ -63,28 +63,44 @@
 # The beats and several other inputs only accept unencrypted PKCS#8 keys.
 - name: Certificates | Convert private keys to PKCS#8
   ansible.builtin.shell:
-    cmd: >-
-      umask 077 &&
-      openssl pkcs8 -topk8 -nocrypt -in "$LS_KEY_IN" -out "$LS_KEY_OUT" -passin env:LS_KEY_PASSPHRASE
+    cmd: |
+      set -euo pipefail
+      umask 077
+      in_pub=$(openssl pkey -in "$LS_KEY_IN" -passin env:LS_KEY_PASSPHRASE -pubout -outform DER | sha256sum)
+      out_pub=""
+      if [ -f "$LS_KEY_OUT" ]; then
+        out_pub=$(openssl pkey -in "$LS_KEY_OUT" -pubout -outform DER 2>/dev/null | sha256sum || true)
+      fi
+      if [ "$in_pub" = "$out_pub" ]; then
+        exit 0
+      fi
+      tmp_out=$(mktemp "${LS_KEY_OUT}.XXXXXX")
+      trap 'rm -f "$tmp_out"' EXIT
+      openssl pkcs8 -topk8 -nocrypt -in "$LS_KEY_IN" -out "$tmp_out" -passin env:LS_KEY_PASSPHRASE
+      mv -f "$tmp_out" "$LS_KEY_OUT"
+      echo "changed"
     executable: /bin/bash
   environment:
-    LS_KEY_IN: "{{ logstash_ssl_dir }}/{{ item.0.name }}.key"
-    LS_KEY_OUT: "{{ logstash_ssl_dir }}/{{ item.0.name }}.pkcs8.key"
-    LS_KEY_PASSPHRASE: "{{ item.0.key.passphrase | default('') }}"
-  loop: "{{ _ls_ssl_entries | zip(_ls_tls_keys.results, _ls_tls_pkcs8_stat.results) | list }}"
-  when: item.1 is changed or not item.2.stat.exists
+    LS_KEY_IN: "{{ logstash_ssl_dir }}/{{ item.name }}.key"
+    LS_KEY_OUT: "{{ logstash_ssl_dir }}/{{ item.name }}.pkcs8.key"
+    LS_KEY_PASSPHRASE: "{{ item.key.passphrase | default('') }}"
+  loop: "{{ _ls_ssl_entries }}"
+  loop_control:
+    label: "{{ item.name }}"
   register: _ls_tls_pkcs8
+  changed_when: "'changed' in _ls_tls_pkcs8.stdout"
   no_log: "{{ logstash_no_log }}"
 
 - name: Certificates | Set PKCS#8 key permissions
   ansible.builtin.file:
-    path: "{{ logstash_ssl_dir }}/{{ item.name }}.pkcs8.key"
+    path: "{{ logstash_ssl_dir }}/{{ item.0.name }}.pkcs8.key"
     owner: root
     group: logstash
     mode: "0640"
-  loop: "{{ _ls_ssl_entries }}"
+  loop: "{{ _ls_ssl_entries | zip(_ls_tls_pkcs8_stat.results) | list }}"
   loop_control:
-    label: "{{ item.name }}"
+    label: "{{ item.0.name }}"
+  when: not ansible_check_mode or item.1.stat.exists
 
 - name: Certificates | Verify private keys match certificates
   ansible.builtin.shell:
@@ -95,11 +111,12 @@
       [ "$cert_pub" = "$key_pub" ]
     executable: /bin/bash
   environment:
-    LS_CERT: "{{ logstash_ssl_dir }}/{{ item.name }}.crt"
-    LS_KEY: "{{ logstash_ssl_dir }}/{{ item.name }}.pkcs8.key"
-  loop: "{{ _ls_ssl_entries }}"
+    LS_CERT: "{{ logstash_ssl_dir }}/{{ item.0.name }}.crt"
+    LS_KEY: "{{ logstash_ssl_dir }}/{{ item.0.name }}.pkcs8.key"
+  loop: "{{ _ls_ssl_entries | zip(_ls_tls_certs.results, _ls_tls_keys.results, _ls_tls_pkcs8_stat.results) | list }}"
   loop_control:
-    label: "{{ item.name }}"
+    label: "{{ item.0.name }}"
+  when: not ansible_check_mode or (item.3.stat.exists and item.1 is not changed and item.2 is not changed)
   changed_when: false
   check_mode: false
 

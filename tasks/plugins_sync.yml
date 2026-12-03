@@ -34,6 +34,8 @@
   register: _ls_plugin_list
   changed_when: false
   check_mode: false
+  # The environment may carry proxy credentials from logstash_plugin_install_env.
+  no_log: "{{ logstash_no_log and (logstash_plugin_install_env | length > 0) }}"
 
 # Plugin items are either a name string or a dict (name, version, source, state).
 - name: "Plugins | Work out plugin changes for {{ _ls_plugin_host }}"
@@ -75,6 +77,7 @@
   environment: "{{ _ls_plugin_env }}"
   delegate_to: "{{ _ls_plugin_host }}"
   register: _ls_plugin_removed
+  no_log: "{{ logstash_no_log and (logstash_plugin_install_env | length > 0) }}"
 
 # Runs as an async job (downloads survive a dropped SSH session) and is retried.
 # The wrapper skips plugins that are already present, so a retry after an
@@ -111,6 +114,7 @@
   retries: "{{ logstash_task_retries }}"
   delay: "{{ logstash_task_delay }}"
   changed_when: true
+  no_log: "{{ logstash_no_log and (logstash_plugin_install_env | length > 0) }}"
 
 - name: "Plugins | Select plugins to update on {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:
@@ -160,6 +164,7 @@
       retries: "{{ logstash_task_retries }}"
       delay: "{{ logstash_task_delay }}"
       changed_when: "'ansible: installed plugin versions changed' in (_ls_plugin_updated.stdout | default(''))"
+      no_log: "{{ logstash_no_log and (logstash_plugin_install_env | length > 0) }}"
 
 - name: "Plugins | Record plugin changes for {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:

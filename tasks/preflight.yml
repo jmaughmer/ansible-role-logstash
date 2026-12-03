@@ -53,11 +53,15 @@
       logstash_satellite_repo_overrides cannot set enabled (use the state setting), baseurl or name.
     quiet: true
 
-- name: Preflight | Verify JVM heap size
+- name: Preflight | Verify JVM heap sizes and buffer type
   ansible.builtin.assert:
     that:
       - (logstash_heap_size | string) is match('^[0-9]+[mMgG]$')
-    fail_msg: "logstash_heap_size must look like '4g' or '4096m' (got '{{ logstash_heap_size }}')."
+      - (logstash_pipeline_validate_heap | string) is match('^[0-9]+[mMgG]$')
+      - logstash_pipeline_buffer_type in ['', 'heap', 'direct']
+    fail_msg: >-
+      logstash_heap_size and logstash_pipeline_validate_heap must look like '4g' or '4096m',
+      and logstash_pipeline_buffer_type must be '', 'heap' or 'direct'.
     quiet: true
 
 - name: Preflight | Warn when heap leaves little memory for the OS
@@ -167,6 +171,20 @@
     quiet: true
   no_log: "{{ logstash_no_log }}"
 
+- name: Preflight | Verify firewall settings
+  ansible.builtin.assert:
+    that:
+      - logstash_firewall_ports is sequence
+      - logstash_firewall_ports is not string
+      - logstash_firewall_services is sequence
+      - logstash_firewall_services is not string
+      - logstash_firewall_ports | reject('match', '^[0-9]+(-[0-9]+)?/(tcp|udp)$') | list | length == 0
+    fail_msg: >-
+      logstash_firewall_ports entries must look like 514/udp, 5044/tcp or 5000-5010/tcp
+      (got {{ logstash_firewall_ports }}), and logstash_firewall_services must be a list of
+      firewalld service names.
+    quiet: true
+
 - name: Preflight | Verify service capabilities
   ansible.builtin.assert:
     that:
@@ -182,20 +200,6 @@
       port below 1024 ({{ logstash_firewall_ports }}) needs CAP_NET_BIND_SERVICE: Logstash runs as
       the logstash user and cannot bind those ports otherwise. Add the capability, or move the input
       to a high port and forward to it.
-    quiet: true
-
-- name: Preflight | Verify firewall settings
-  ansible.builtin.assert:
-    that:
-      - logstash_firewall_ports is sequence
-      - logstash_firewall_ports is not string
-      - logstash_firewall_services is sequence
-      - logstash_firewall_services is not string
-      - logstash_firewall_ports | reject('match', '^[0-9]+(-[0-9]+)?/(tcp|udp)$') | list | length == 0
-    fail_msg: >-
-      logstash_firewall_ports entries must look like 514/udp, 5044/tcp or 5000-5010/tcp
-      (got {{ logstash_firewall_ports }}), and logstash_firewall_services must be a list of
-      firewalld service names.
     quiet: true
 
 - name: Preflight | Verify hardening settings
@@ -228,13 +232,19 @@
   when: ansible_facts['fips'] | default(false) | bool
   no_log: "{{ logstash_no_log }}"
 
-- name: Preflight | Verify secrets are safe for the systemd environment file
+- name: Preflight | Verify secrets and environment are safe for the systemd environment file
   ansible.builtin.assert:
     that:
-      - (logstash_keystore_password | string) is not search('["\\\\\n]')
+      - logstash_environment is mapping
+      - logstash_environment.keys() | reject('match', '^[A-Za-z_][A-Za-z0-9_]*$') | list | length == 0
+      - (logstash_keystore_password | length) == 0 or ('LOGSTASH_KEYSTORE_PASS' not in logstash_environment)
+      - logstash_environment.values() | map('string') | select('search', '[\r\n]') | list | length == 0
+      - (logstash_keystore_password | string) is not search('["\\\\\n\r]')
       - logstash_api_auth_basic_username | length == 0 or logstash_api_auth_basic_password | length > 0
     fail_msg: >-
-      logstash_keystore_password must not contain double quotes, backslashes or newlines, and
-      logstash_api_auth_basic_password is required when a username is set.
+      logstash_environment must map valid variable names ([A-Za-z_][A-Za-z0-9_]*) to single-line
+      values (and not duplicate LOGSTASH_KEYSTORE_PASS); logstash_keystore_password must not
+      contain double quotes, backslashes or newlines; and logstash_api_auth_basic_password is
+      required when a username is set.
     quiet: true
   no_log: "{{ logstash_no_log }}"

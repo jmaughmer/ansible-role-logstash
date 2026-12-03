@@ -20,6 +20,7 @@
   check_mode: false
   when:
     - _ls_is_running | bool
+    - logstash_api_enabled | bool
     - logstash_pipeline_change_action == 'reload'
 
 # Order matters with automatic reload: new pipeline files first, then
@@ -38,6 +39,12 @@
     loop_var: _ls_pipeline
     label: "{{ _ls_pipeline.id }}"
   register: _ls_pipeline_files
+  # The environment carries LOGSTASH_KEYSTORE_PASS when a keystore password is
+  # set, and Ansible does not mask resolved task arguments. The rendered config
+  # itself only uses ${NAME} keystore references, so its diff is safe to show:
+  # mask only in the case where the environment actually holds the password.
+  # The loop label keeps per-pipeline progress either way.
+  no_log: "{{ logstash_no_log and ((logstash_keystore_password | length) > 0 or (logstash_environment | length) > 0) }}"
 
 - name: Pipelines | Render pipelines.yml
   ansible.builtin.template:

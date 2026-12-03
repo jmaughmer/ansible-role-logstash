@@ -168,11 +168,12 @@ logstash_settings_extra: {}
 #     enable: true
 #     max_bytes: 1gb
 #   settings: {}                       # any other pipelines.yml keys
-#   # Pipeline definition - config and/or templates are concatenated into one file:
-#   config: |
-#     input { beats { port => 5044 } }
+#   # Pipeline definition - the rendered templates, followed by config, are
+#   # concatenated into one file:
 #   templates:
 #     - logstash/beats-filter.conf.j2  # searched in role and playbook templates/
+#   config: |
+#     input { beats { port => 5044 } }
 #   # ...or reference files managed elsewhere instead:
 #   # path_config: "/opt/pipelines/beats/*.conf"
 logstash_pipelines: []

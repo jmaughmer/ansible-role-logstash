@@ -34,7 +34,7 @@
         state: present
         allow_downgrade: false
         lock_timeout: "{{ logstash_dnf_lock_timeout }}"
-        enablerepo: "{{ _ls_package_repos if _ls_package_repos | length > 0 else omit }}"
+        enablerepo: "{{ hostvars[item]._ls_host_package_repos if (hostvars[item]._ls_host_package_repos | default([]) | length) > 0 else omit }}"
       delegate_to: "{{ item }}"
       loop: "{{ _ls_batch_upgrades | map('extract', hostvars) | selectattr('_ls_pkg_mgr', 'equalto', 'dnf') | map(attribute='inventory_hostname') | list }}"
       async: "{{ 0 if ansible_check_mode else logstash_download_async_timeout }}"
@@ -69,11 +69,27 @@
       loop: "{{ _ls_batch_upgrades | map('extract', hostvars) | selectattr('_ls_pkg_mgr', 'equalto', 'apt') | map(attribute='inventory_hostname') | list }}"
 
     - name: Rolling restart | Reconcile plugins on upgraded hosts
-      ansible.builtin.include_tasks: plugins_sync.yml
+      ansible.builtin.include_tasks:
+        file: plugins_sync.yml
+        apply:
+          tags:
+            - logstash
+            - logstash_service
+            - logstash_pipelines
+            - logstash_config
+            - logstash_keystore
+            - logstash_tls
+            - logstash_plugins
+            - logstash_system
       vars:
         _ls_plugin_host: "{{ _ls_upgrade_host }}"
         _ls_plugin_after_upgrade: true
-      loop: "{{ _ls_batch_upgrades if logstash_plugins | length > 0 else [] }}"
+      loop: >-
+        {{ _ls_batch_upgrades
+           | select('in', ansible_play_hosts | map('extract', hostvars)
+                    | selectattr('_ls_plugins_raw', 'defined') | selectattr('_ls_plugins_raw')
+                    | map(attribute='inventory_hostname') | list)
+           | list }}
       loop_control:
         loop_var: _ls_upgrade_host
 
@@ -84,7 +100,15 @@
       ansible.builtin.include_tasks:
         file: fapolicyd_refresh.yml
         apply:
-          tags: [logstash, logstash_service]
+          tags:
+            - logstash
+            - logstash_service
+            - logstash_pipelines
+            - logstash_config
+            - logstash_keystore
+            - logstash_tls
+            - logstash_plugins
+            - logstash_system
       vars:
         _ls_fapolicyd_host: "{{ _ls_trust_host }}"
       loop: >-
@@ -105,7 +129,18 @@
       loop: "{{ _ls_batch }}"
 
     - name: Rolling restart | Wait for pipelines on restarted hosts
-      ansible.builtin.include_tasks: wait_pipelines.yml
+      ansible.builtin.include_tasks:
+        file: wait_pipelines.yml
+        apply:
+          tags:
+            - logstash
+            - logstash_service
+            - logstash_pipelines
+            - logstash_config
+            - logstash_keystore
+            - logstash_tls
+            - logstash_plugins
+            - logstash_system
       vars:
         _ls_wait_reloaded_ids: []
       loop: "{{ _ls_batch }}"

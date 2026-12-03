@@ -56,7 +56,7 @@ _ls_pipelines_absent: >-
   {{ logstash_pipelines | selectattr('state', 'defined') | selectattr('state', 'equalto', 'absent') | list }}
 _ls_pipelines_present: >-
   {{ logstash_pipelines | rejectattr('id', 'in', _ls_pipelines_absent | map(attribute='id') | list) | list }}
-_ls_pipeline_ids: "{{ _ls_pipelines_present | map(attribute='id') | list }}"
+_ls_pipeline_ids: "{{ _ls_pipelines_present | map(attribute='id') | map('string') | list }}"
 
 # Base directories for persisted queues / dead letter queues (Logstash appends
 # the pipeline id).
@@ -85,9 +85,11 @@ _ls_selinux_fcontexts: >-
   {%- if logstash_path_logs != '/var/log/logstash' -%}
   {%-   set ns.map = ns.map | combine({logstash_path_logs: logstash_selinux_log_type}) -%}
   {%- endif -%}
+  {%- set _data_root = logstash_path_data | regex_replace('/+$', '') -%}
   {%- for dir in (_ls_queue_base_dirs + _ls_dlq_base_dirs) | unique -%}
-  {%-   if not dir.startswith(logstash_path_data) -%}
-  {%-     set ns.map = ns.map | combine({dir: logstash_selinux_data_type}) -%}
+  {%-   set _dir_norm = dir | regex_replace('/+$', '') -%}
+  {%-   if _dir_norm != _data_root and not _dir_norm.startswith(_data_root ~ '/') -%}
+  {%-     set ns.map = ns.map | combine({_dir_norm: logstash_selinux_data_type}) -%}
   {%-   endif -%}
   {%- endfor -%}
   {{ ns.map | combine(logstash_selinux_fcontexts) }}

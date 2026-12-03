@@ -5,14 +5,29 @@
 #   _ls_wait_host            host to check (API calls are delegated to it)
 #   _ls_wait_reloaded_ids    pipeline ids expected to reload (default: none)
 
+# With the API disabled the role cannot verify pipeline readiness over HTTP,
+# so fall back to the systemd unit being active.
+- name: "Wait | Confirm service is active when API is disabled on {{ _ls_wait_host }}"
+  ansible.builtin.command:
+    cmd: systemctl is-active logstash
+  delegate_to: "{{ _ls_wait_host }}"
+  register: _ls_wait_active
+  until: (_ls_wait_active.stdout | trim) == 'active'
+  retries: "{{ logstash_api_retries }}"
+  delay: "{{ logstash_api_delay }}"
+  changed_when: false
+  when: not (hostvars[_ls_wait_host]._ls_api_enabled | default(true) | bool)
+
 # A pipeline Logstash has stopped and removed stays listed by the API, but
 # with no event statistics, so only pipelines that report events count.
 - name: "Wait | Pipelines running on {{ _ls_wait_host }}"
+  vars:
+    _ls_auth: "{{ hostvars[_ls_wait_host]._ls_api_auth | default(_ls_api_auth) | bool }}"
   ansible.builtin.uri:
     url: "{{ hostvars[_ls_wait_host]._ls_api_url }}/_node/stats/pipelines"
-    url_username: "{{ logstash_api_auth_basic_username if _ls_api_auth | bool else omit }}"
-    url_password: "{{ logstash_api_auth_basic_password if _ls_api_auth | bool else omit }}"
-    force_basic_auth: "{{ _ls_api_auth | bool }}"
+    url_username: "{{ hostvars[_ls_wait_host].logstash_api_auth_basic_username if _ls_auth else omit }}"
+    url_password: "{{ hostvars[_ls_wait_host].logstash_api_auth_basic_password if _ls_auth else omit }}"
+    force_basic_auth: "{{ _ls_auth }}"
     timeout: "{{ logstash_api_timeout }}"
   delegate_to: "{{ _ls_wait_host }}"
   register: _ls_wait_pipelines
@@ -24,6 +39,7 @@
       == hostvars[_ls_wait_host]._ls_expected_pipeline_ids | sort
   retries: "{{ logstash_api_retries }}"
   delay: "{{ logstash_api_delay }}"
+  when: hostvars[_ls_wait_host]._ls_api_enabled | default(true) | bool
 
 - name: "Wait | Changed pipelines reloaded on {{ _ls_wait_host }}"
   vars:
@@ -39,11 +55,12 @@
       {%-   endif -%}
       {%- endfor -%}
       {{ ns.count }}
+    _ls_auth: "{{ hostvars[_ls_wait_host]._ls_api_auth | default(_ls_api_auth) | bool }}"
   ansible.builtin.uri:
     url: "{{ hostvars[_ls_wait_host]._ls_api_url }}/_node/stats/pipelines?filter_path=pipelines.*.reloads"
-    url_username: "{{ logstash_api_auth_basic_username if _ls_api_auth | bool else omit }}"
-    url_password: "{{ logstash_api_auth_basic_password if _ls_api_auth | bool else omit }}"
-    force_basic_auth: "{{ _ls_api_auth | bool }}"
+    url_username: "{{ hostvars[_ls_wait_host].logstash_api_auth_basic_username if _ls_auth else omit }}"
+    url_password: "{{ hostvars[_ls_wait_host].logstash_api_auth_basic_password if _ls_auth else omit }}"
+    force_basic_auth: "{{ _ls_auth }}"
     timeout: "{{ logstash_api_timeout }}"
   delegate_to: "{{ _ls_wait_host }}"
   register: _ls_wait_stats
@@ -52,7 +69,9 @@
     - _ls_reload_pending | int == 0
   retries: "{{ logstash_api_retries }}"
   delay: "{{ logstash_api_delay }}"
-  when: _ls_wait_reloaded_ids | default([]) | length > 0
+  when:
+    - _ls_wait_reloaded_ids | default([]) | length > 0
+    - hostvars[_ls_wait_host]._ls_api_enabled | default(true) | bool
 
 - name: "Wait | Verify reloads succeeded on {{ _ls_wait_host }}"
   vars:
@@ -70,3 +89,4 @@
       previous version. Error: {{ (_ls_reloads.last_error | default(none) or {}).message | default('see logstash-plain.log') }}
     quiet: true
   loop: "{{ _ls_wait_reloaded_ids | default([]) }}"
+  when: hostvars[_ls_wait_host]._ls_api_enabled | default(true) | bool

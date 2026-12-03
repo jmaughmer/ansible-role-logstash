@@ -77,7 +77,7 @@
       when: >-
         (not _ls_fapolicyd_file.stat.exists)
         or (_ls_plugins_changed | default(false) | bool)
-        or (_ls_fapolicyd_state_read.content | default('e30=') | b64decode | from_json)
+        or (_ls_fapolicyd_state_read.content | default('e30=', true) | b64decode | from_json)
            != {'spec': _ls_fapolicyd_spec, 'fingerprint': _ls_fapolicyd_fingerprint.stdout}
         or (_ls_validate_helper is defined and _ls_validate_helper is changed)
         or (logstash_fapolicyd_force_trust | bool)
