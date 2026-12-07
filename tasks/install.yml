@@ -115,12 +115,15 @@
 
 # The apt counterpart of the disabled dnf repository: `apt upgrade` skips a held
 # package, so only the role (rolling, one batch at a time) changes the version.
+# Hosts that manage their own repositories (logstash_repo_source: none) are left
+# unheld so their own tooling can upgrade the package.
 - name: Install | Hold the Logstash package
   ansible.builtin.dpkg_selections:
     name: logstash
     selection: hold
   when:
     - _ls_pkg_mgr == 'apt'
+    - logstash_repo_source != 'none'
     - not ansible_check_mode or _ls_installed_version | length > 0
 
 - name: Install | Record package state

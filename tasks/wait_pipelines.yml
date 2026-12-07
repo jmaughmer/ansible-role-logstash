@@ -22,7 +22,7 @@
 # with no event statistics, so only pipelines that report events count.
 - name: "Wait | Pipelines running on {{ _ls_wait_host }}"
   vars:
-    _ls_auth: "{{ hostvars[_ls_wait_host]._ls_api_auth | default(_ls_api_auth) | bool }}"
+    _ls_auth: "{{ (hostvars[_ls_wait_host].logstash_api_auth_basic_username | default('') | length) > 0 }}"
   ansible.builtin.uri:
     url: "{{ hostvars[_ls_wait_host]._ls_api_url }}/_node/stats/pipelines"
     url_username: "{{ hostvars[_ls_wait_host].logstash_api_auth_basic_username if _ls_auth else omit }}"
@@ -55,7 +55,7 @@
       {%-   endif -%}
       {%- endfor -%}
       {{ ns.count }}
-    _ls_auth: "{{ hostvars[_ls_wait_host]._ls_api_auth | default(_ls_api_auth) | bool }}"
+    _ls_auth: "{{ (hostvars[_ls_wait_host].logstash_api_auth_basic_username | default('') | length) > 0 }}"
   ansible.builtin.uri:
     url: "{{ hostvars[_ls_wait_host]._ls_api_url }}/_node/stats/pipelines?filter_path=pipelines.*.reloads"
     url_username: "{{ hostvars[_ls_wait_host].logstash_api_auth_basic_username if _ls_auth else omit }}"

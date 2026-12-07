@@ -9,7 +9,7 @@
   become: true
   tasks:
     - name: Logstash is running and enabled
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: logstash
         state: started
         enabled: true

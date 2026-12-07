@@ -38,7 +38,7 @@
   register: _ls_systemd_override
 
 - name: System | Reload systemd
-  ansible.builtin.systemd_service:
+  ansible.builtin.systemd:
     daemon_reload: true
   when: _ls_systemd_override is changed
 

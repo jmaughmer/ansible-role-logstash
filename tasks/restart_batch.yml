@@ -9,7 +9,7 @@
     # A graceful stop finishes in-flight batches; with persisted queues
     # unprocessed events stay on disk (or drain first when queue.drain is set).
     - name: Rolling restart | Stop Logstash
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: logstash
         state: stopped
         no_block: true
@@ -67,6 +67,7 @@
         selection: hold
       delegate_to: "{{ item }}"
       loop: "{{ _ls_batch_upgrades | map('extract', hostvars) | selectattr('_ls_pkg_mgr', 'equalto', 'apt') | map(attribute='inventory_hostname') | list }}"
+      when: hostvars[item].logstash_repo_source != 'none'
 
     - name: Rolling restart | Reconcile plugins on upgraded hosts
       ansible.builtin.include_tasks:
@@ -120,7 +121,7 @@
         loop_var: _ls_trust_host
 
     - name: Rolling restart | Start Logstash
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: logstash
         state: started
         daemon_reload: "{{ (_ls_batch_upgrades | length) > 0 }}"

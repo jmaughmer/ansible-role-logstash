@@ -1,12 +1,12 @@
 ---
 - name: Service | Enable Logstash service
-  ansible.builtin.systemd_service:
+  ansible.builtin.systemd:
     name: logstash
     enabled: true
 
 # New and stopped hosts are started in parallel - they carry no traffic yet.
 - name: Service | Start Logstash on hosts that are not running
-  ansible.builtin.systemd_service:
+  ansible.builtin.systemd:
     name: logstash
     state: started
     no_block: true
