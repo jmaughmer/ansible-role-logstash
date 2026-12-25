@@ -14,7 +14,10 @@
   when: not (_ls_is_running | bool)
 
 - name: Service | Wait for pipelines on started hosts
-  ansible.builtin.include_tasks: wait_pipelines.yml
+  ansible.builtin.include_tasks:
+    file: wait_pipelines.yml
+    apply:
+      tags: [logstash, logstash_service, logstash_pipelines, logstash_config, logstash_keystore, logstash_tls, logstash_plugins, logstash_system]
   vars:
     _ls_wait_host: "{{ inventory_hostname }}"
     _ls_wait_reloaded_ids: []
@@ -65,7 +68,10 @@
       when: not (logstash_config_reload_automatic | bool)
 
     - name: Service | Wait for pipeline reload
-      ansible.builtin.include_tasks: wait_pipelines.yml
+      ansible.builtin.include_tasks:
+        file: wait_pipelines.yml
+        apply:
+          tags: [logstash, logstash_service, logstash_pipelines, logstash_config, logstash_keystore, logstash_tls, logstash_plugins, logstash_system]
       vars:
         _ls_wait_host: "{{ inventory_hostname }}"
         _ls_wait_reloaded_ids: "{{ _ls_pipelines_reloaded_ids }}"

@@ -2,7 +2,10 @@
 # Running hosts with a pending upgrade get their plugins handled during the
 # rolling upgrade, after the new package is installed.
 - name: Plugins | Synchronise plugins
-  ansible.builtin.include_tasks: plugins_sync.yml
+  ansible.builtin.include_tasks:
+    file: plugins_sync.yml
+    apply:
+      tags: [logstash, logstash_plugins]
   vars:
     _ls_plugin_host: "{{ inventory_hostname }}"
     _ls_plugin_after_upgrade: "{{ _ls_upgraded_offline | bool }}"
