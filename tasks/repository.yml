@@ -112,13 +112,6 @@
           Red Hat Satellite or Katello first.
         quiet: true
 
-    # Prevents installing from two sources after switching from the public repository
-    - name: Repository | Remove the role's Elastic repository definition
-      ansible.builtin.yum_repository:
-        name: "{{ _ls_repo_name }}"
-        file: logstash
-        state: absent
-
     - name: Repository | Look up the Satellite repository
       ansible.builtin.script:
         cmd: "repo_lookup.py {{ logstash_satellite_repo_id | quote }} elastic logstash"
@@ -171,6 +164,59 @@
           {% if _ls_sat_repo.candidates | length > 0 %}Repository ids on this host that look related:
           {{ _ls_sat_repo.candidates | join(', ') }}.{% endif %}
         quiet: true
+
+    # The target is known to exist before the old working source is touched.
+    # Keep a temporary copy so a failed removal can restore it.
+    - name: Repository | Create a temporary Elastic repository backup directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: _ls_elastic_repo_backup
+      when: not ansible_check_mode
+
+    - name: Repository | Check for the current Elastic repository file
+      ansible.builtin.stat:
+        path: /etc/yum.repos.d/logstash.repo
+      register: _ls_elastic_repo_file
+
+    - name: Repository | Back up the current Elastic repository file
+      ansible.builtin.copy:
+        src: /etc/yum.repos.d/logstash.repo
+        dest: "{{ _ls_elastic_repo_backup.path }}/logstash.repo"
+        remote_src: true
+        mode: "0600"
+      when:
+        - _ls_elastic_repo_file.stat.exists
+        - not ansible_check_mode
+
+    - name: Repository | Remove the role's Elastic repository definition
+      block:
+        - name: Repository | Remove the old Elastic repository file
+          ansible.builtin.file:
+            path: /etc/yum.repos.d/logstash.repo
+            state: absent
+          when: not ansible_check_mode
+      rescue:
+        - name: Repository | Restore the old Elastic repository file
+          ansible.builtin.copy:
+            src: "{{ _ls_elastic_repo_backup.path }}/logstash.repo"
+            dest: /etc/yum.repos.d/logstash.repo
+            remote_src: true
+            mode: "0644"
+          when:
+            - _ls_elastic_repo_file.stat.exists
+            - not ansible_check_mode
+          ignore_errors: true
+        - name: Repository | Preserve the repository removal failure
+          ansible.builtin.fail:
+            msg: >-
+              Could not remove the old Elastic repository; the availability of the Satellite
+              target was verified first. The backup was restored when it existed.
+
+    - name: Repository | Remove the temporary Elastic repository backup
+      ansible.builtin.file:
+        path: "{{ _ls_elastic_repo_backup.path }}"
+        state: absent
+      when: not ansible_check_mode
 
     - name: Repository | Set the Satellite repository enabled state
       ansible.builtin.command:

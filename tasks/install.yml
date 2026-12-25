@@ -1,4 +1,58 @@
 ---
+# A shared apt source is deliberately left alone when the source becomes
+# unmanaged. Only release a hold for which this role left an ownership marker;
+# an administrator-created or legacy unmarked hold is not removed implicitly.
+- name: Install | Check for a role-owned apt hold
+  ansible.builtin.stat:
+    path: "{{ _ls_apt_hold_state }}"
+  register: _ls_apt_hold_marker
+  when:
+    - logstash_repo_source == 'none'
+    - _ls_pkg_mgr == 'apt'
+
+- name: Install | Read current apt holds
+  ansible.builtin.command:
+    cmd: apt-mark showhold
+  register: _ls_apt_holds
+  changed_when: false
+  check_mode: false
+  when:
+    - logstash_repo_source == 'none'
+    - _ls_pkg_mgr == 'apt'
+    - _ls_apt_hold_marker.stat.exists | default(false) | bool
+
+- name: Install | Release the role-owned apt hold
+  ansible.builtin.command:
+    cmd: apt-mark unhold logstash
+  register: _ls_apt_unhold
+  changed_when: "'Cancelled hold' in _ls_apt_unhold.stdout"
+  when:
+    - logstash_repo_source == 'none'
+    - _ls_pkg_mgr == 'apt'
+    - _ls_apt_hold_marker.stat.exists | default(false) | bool
+    - "'logstash' in (_ls_apt_holds.stdout_lines | default([]))"
+    - not ansible_check_mode
+
+- name: Install | Remove the role-owned apt hold marker
+  ansible.builtin.file:
+    path: "{{ _ls_apt_hold_state }}"
+    state: absent
+  when:
+    - logstash_repo_source == 'none'
+    - _ls_pkg_mgr == 'apt'
+    - _ls_apt_hold_marker.stat.exists | default(false) | bool
+    - not ansible_check_mode
+
+- name: Install | Explain unmanaged apt repository state
+  ansible.builtin.debug:
+    msg: >-
+      logstash_repo_source=none leaves the shared Elastic apt source
+      {{ _ls_apt_source }} untouched. Any hold without the role ownership marker is also left
+      for the administrator or the other Elastic role to manage.
+  when:
+    - logstash_repo_source == 'none'
+    - _ls_pkg_mgr == 'apt'
+
 - name: Install | Check the package source provides the requested version
   ansible.builtin.import_tasks: package_version_check.yml
   when:
@@ -125,6 +179,27 @@
     - _ls_pkg_mgr == 'apt'
     - logstash_repo_source != 'none'
     - not ansible_check_mode or _ls_installed_version | length > 0
+
+- name: Install | Create the role state directory for an apt hold
+  ansible.builtin.file:
+    path: "{{ logstash_conf_dir }}"
+    state: directory
+  when:
+    - _ls_pkg_mgr == 'apt'
+    - logstash_repo_source != 'none'
+    - not ansible_check_mode
+
+- name: Install | Record role-owned apt hold
+  ansible.builtin.copy:
+    content: "logstash package hold managed by ansible-role-logstash\n"
+    dest: "{{ _ls_apt_hold_state }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when:
+    - _ls_pkg_mgr == 'apt'
+    - logstash_repo_source != 'none'
+    - not ansible_check_mode
 
 - name: Install | Record package state
   ansible.builtin.set_fact:

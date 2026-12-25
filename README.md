@@ -69,9 +69,9 @@ ansible-galaxy install -r requirements.yml
 |---|---|
 | `elastic` (default) | Elastic's public repository, or a mirror set with `logstash_repo_baseurl` and `logstash_repo_gpgkey`. On Enterprise Linux the role writes a disabled repository file and enables it only for its own dnf tasks, so a routine `dnf update` never upgrades Logstash. On Ubuntu it saves the key to `/etc/apt/keyrings/elastic.asc`, adds `/etc/apt/sources.list.d/elastic-9.x.sources` (suite `stable`, component `main`) and holds the package, so a routine `apt upgrade` never upgrades it. The default `logstash_repo_baseurl` is the yum or apt repository to match the host. |
 | `satellite` | Enterprise Linux only. A repository synced into Red Hat Satellite or Katello, delivered to registered hosts through subscription-manager. See [Red Hat Satellite or Katello](#red-hat-satellite-or-katello). |
-| `none` | Repositories you manage yourself. The role installs from whatever is enabled on the host. |
+| `none` | Repositories you manage yourself. The role installs from whatever is enabled on the host. On Ubuntu it leaves the shared Elastic apt source untouched and releases only a package hold recorded by this role; an unmarked/administrator hold is left for you to manage. |
 
-**Ubuntu and other Elastic roles.** The elasticsearch, kibana and elastic_fleet roles write the same key file and apt source, so a host running more than one of them keeps a single definition. apt refuses two sources for one URL with different keys, so remove any Elastic source added by hand (for example `elastic-9.x.list` from Elastic's install guide) first. To upgrade Logstash outside the role, `apt-mark unhold logstash` first.
+**Ubuntu and other Elastic roles.** The elasticsearch, kibana and elastic_fleet roles write the same key file and apt source, so a host running more than one of them keeps a single definition. apt refuses two sources for one URL with different keys, so remove any Elastic source added by hand (for example `elastic-9.x.list` from Elastic's install guide) first. To upgrade Logstash outside the role, `apt-mark unhold logstash` first if the role did not record and release its own hold.
 
 **Version check.** Before installing or upgrading, the role checks that `logstash_version` is available from the package source, so a missing version fails before anything changes. You can turn this off with `logstash_package_version_check`.
 
@@ -111,8 +111,7 @@ logstash_satellite_gpgkey: ""                # extra key to import (URL or path 
 **What the role does in `satellite` mode:**
 - **No repository file.** subscription-manager owns `redhat.repo`. The role reads it on the host, without contacting Satellite, and passes the repository to dnf with `enablerepo`. Installs and upgrades work whether the repository is enabled or disabled.
 - **Checks that `subscription-manager` is installed**, and fails with a clear message if it isn't.
-- **Removes its own Elastic repository file** if one is left over from `elastic` mode, so packages don't come from two sources.
-- **Checks the repository exists.** If it doesn't, the role runs `subscription-manager refresh` once (`logstash_satellite_refresh`), then fails with the related repository IDs it can see.
+- **Checks the repository exists before removing the old source.** If it doesn't, the role runs `subscription-manager refresh` once (`logstash_satellite_refresh`), then fails with the related repository IDs it can see. Only after that check does it back up and remove its own Elastic repository file, restoring the backup if removal fails, so packages don't come from two sources.
 - **Enabled state** (`logstash_satellite_repo_state`):
   - `unmanaged` leaves it to Satellite.
   - `enabled` or `disabled` sets it with `subscription-manager repos`.

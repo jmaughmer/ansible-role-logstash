@@ -13,6 +13,8 @@ _ls_python: "{{ ansible_facts['python']['executable'] | default('/usr/bin/python
 # definition (apt refuses two definitions of one URI with different keys).
 _ls_apt_keyring: /etc/apt/keyrings/elastic.asc
 _ls_apt_source: "/etc/apt/sources.list.d/elastic-{{ _ls_major_version }}.x.sources"
+# Records that this role, rather than an administrator or another role, held logstash.
+_ls_apt_hold_state: /etc/logstash/.ansible-package-hold
 # Environment file the packaged unit reads
 _ls_sysconfig_file: "{{ '/etc/default/logstash' if ansible_facts['os_family'] == 'Debian' else '/etc/sysconfig/logstash' }}"
 _ls_keystore_path: "{{ logstash_conf_dir }}/logstash.keystore"
