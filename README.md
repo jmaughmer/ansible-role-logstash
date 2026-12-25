@@ -207,6 +207,7 @@ logstash_pipelines:
   - Each changed pipeline costs one short JVM start.
 - **Removal.** `.conf` files in `logstash_pipeline_dir` that aren't listed are removed when `logstash_pipelines_purge` is true. External `path_config` targets are kept, and preflight rejects external paths inside that role-owned directory or containing parent-directory traversal; manage and validate those external files outside the role instead.
 - **Order of changes.** New files are written first, then `pipelines.yml`, then old files are removed, so automatic reload never sees a missing file.
+- **Zero pipelines.** An empty list, or a list containing only `state: absent` entries, renders an empty `pipelines.yml`; readiness then checks only that the logstash systemd unit is active.
 - **Unknown keys.** Keys that aren't recognised at the pipeline, queue or dead-letter-queue level fail preflight, which catches typos such as `worker:` or `maxbytes:`.
 
 ### Applying pipeline changes

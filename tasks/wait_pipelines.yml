@@ -5,9 +5,9 @@
 #   _ls_wait_host            host to check (API calls are delegated to it)
 #   _ls_wait_reloaded_ids    pipeline ids expected to reload (default: none)
 
-# With the API disabled the role cannot verify pipeline readiness over HTTP,
-# so fall back to the systemd unit being active.
-- name: "Wait | Confirm service is active when API is disabled on {{ _ls_wait_host }}"
+# With the API disabled, or with a valid zero-pipeline configuration, the role
+# cannot verify pipeline readiness over HTTP, so fall back to systemd being active.
+- name: "Wait | Confirm service is active when API is disabled or no pipelines are defined on {{ _ls_wait_host }}"
   ansible.builtin.command:
     cmd: systemctl is-active logstash
   delegate_to: "{{ _ls_wait_host }}"
@@ -16,7 +16,9 @@
   retries: "{{ logstash_api_retries }}"
   delay: "{{ logstash_api_delay }}"
   changed_when: false
-  when: not (hostvars[_ls_wait_host]._ls_api_enabled | default(true) | bool)
+  when:
+    - not (hostvars[_ls_wait_host]._ls_api_enabled | default(true) | bool)
+       or (hostvars[_ls_wait_host]._ls_expected_pipeline_ids | default([]) | length) == 0
 
 # A pipeline Logstash has stopped and removed stays listed by the API, but
 # with no event statistics, so only pipelines that report events count.
@@ -39,7 +41,9 @@
       == hostvars[_ls_wait_host]._ls_expected_pipeline_ids | sort
   retries: "{{ logstash_api_retries }}"
   delay: "{{ logstash_api_delay }}"
-  when: hostvars[_ls_wait_host]._ls_api_enabled | default(true) | bool
+  when:
+    - hostvars[_ls_wait_host]._ls_api_enabled | default(true) | bool
+    - (hostvars[_ls_wait_host]._ls_expected_pipeline_ids | default([]) | length) > 0
 
 - name: "Wait | Changed pipelines reloaded on {{ _ls_wait_host }}"
   vars:

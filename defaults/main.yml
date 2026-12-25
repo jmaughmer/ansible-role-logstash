@@ -176,6 +176,7 @@ logstash_settings_extra: {}
 #     input { beats { port => 5044 } }
 #   # ...or reference files managed elsewhere instead:
 #   # path_config: "/opt/pipelines/beats/*.conf"
+# An empty list (or only state: absent entries) is a valid zero-pipeline state.
 logstash_pipelines: []
 
 # Remove *.conf files in logstash_pipeline_dir that are not listed above.

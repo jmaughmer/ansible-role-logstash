@@ -125,12 +125,12 @@
 
 # After the per-item checks, so a pipeline without an id fails with the message
 # above instead of an error from the expressions below.
-- name: Preflight | Verify at least one pipeline is defined
-  ansible.builtin.assert:
-    that:
-      - _ls_pipelines_present | length > 0
-    fail_msg: logstash_pipelines needs at least one present pipeline.
-    quiet: true
+- name: Preflight | Allow an empty pipeline set
+  ansible.builtin.debug:
+    msg: >-
+      No pipelines are present. The role will render an empty pipelines.yml and
+      use the logstash systemd unit for readiness until a pipeline is added.
+  when: _ls_pipelines_present | length == 0
 
 - name: Preflight | Verify unique pipeline ids and effective paths
   ansible.builtin.assert:
