@@ -60,6 +60,8 @@
     _ls_restart_required: true
   when: _ls_systemd_override is changed or _ls_sysconfig is changed
 
+# Firewall management is intentionally additive: an empty port/service list
+# does not remove existing rules, and unrelated rules are never purged.
 - name: System | Check whether firewalld is running
   ansible.builtin.command:
     cmd: systemctl is-active firewalld

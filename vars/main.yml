@@ -164,6 +164,8 @@ _ls_fapolicyd_trust_file: "/etc/fapolicyd/trust.d/{{ logstash_fapolicyd_trust_fi
 # What the entries were written for, so a role change that trusts more gets
 # them rewritten. fapolicyd reads nothing else in /etc/fapolicyd.
 _ls_fapolicyd_state_file: "/etc/fapolicyd/{{ logstash_fapolicyd_trust_file }}.ansible.json"
+# Stable ownership record used to clean up after trust disable or rename.
+_ls_fapolicyd_owner_file: "{{ logstash_conf_dir }}/.ansible-fapolicyd-owner"
 # Files under logstash_home that rpm installed but the default
 # fapolicyd-filter.conf leaves out of the rpm trust: shared libraries, and
 # the JDK's helper executables in jdk/lib (jspawnhelper starts child

@@ -13,6 +13,142 @@
 # Published as a fact: a rolling upgrade updates plugins on each host and
 # refreshes its entries from the host that runs the upgrade, which cannot see
 # this host's role variables through hostvars.
+# A stable owner record lets disable/rename remove exactly the files written by
+# this role, including the previous filename. It contains paths only, never
+# trust entries or secrets.
+- name: fapolicyd | Inspect recorded trust ownership
+  ansible.builtin.stat:
+    path: "{{ _ls_fapolicyd_owner_file }}"
+  register: _ls_fapolicyd_owner_stat
+
+- name: fapolicyd | Read recorded trust ownership
+  ansible.builtin.slurp:
+    src: "{{ _ls_fapolicyd_owner_file }}"
+  register: _ls_fapolicyd_owner_raw
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: fapolicyd | Parse recorded trust ownership
+  ansible.builtin.set_fact:
+    _ls_fapolicyd_owner_lines: "{{ (_ls_fapolicyd_owner_raw.content | b64decode | split('\n') | reject('equalto', '') | list) if _ls_fapolicyd_owner_raw.content is defined else [] }}"
+
+- name: fapolicyd | Validate recorded trust ownership
+  ansible.builtin.assert:
+    that:
+      - not _ls_fapolicyd_owner_stat.stat.exists or (
+          (_ls_fapolicyd_owner_lines | length) == 3
+          and _ls_fapolicyd_owner_lines[0] is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+          and not (_ls_fapolicyd_owner_lines[0] is search('[.][.]'))
+          and _ls_fapolicyd_owner_lines[1] == '/etc/fapolicyd/trust.d/' ~ _ls_fapolicyd_owner_lines[0]
+          and _ls_fapolicyd_owner_lines[2] == '/etc/fapolicyd/' ~ _ls_fapolicyd_owner_lines[0] ~ '.ansible.json')
+    fail_msg: >-
+      The recorded fapolicyd ownership is invalid. Refusing to delete any path;
+      review {{ _ls_fapolicyd_owner_file }} before continuing.
+  no_log: false
+  when: _ls_fapolicyd_owner_stat.stat.exists
+
+- name: fapolicyd | Load recorded trust ownership
+  ansible.builtin.set_fact:
+    _ls_fapolicyd_owner: >-
+      {{ {'name': _ls_fapolicyd_owner_lines[0], 'trust_file': _ls_fapolicyd_owner_lines[1],
+          'state_file': _ls_fapolicyd_owner_lines[2]}
+         if (_ls_fapolicyd_owner_lines | length) == 3 else {} }}
+
+- name: fapolicyd | Inspect current trust state
+  ansible.builtin.stat:
+    path: "{{ _ls_fapolicyd_state_file }}"
+  register: _ls_fapolicyd_current_state_stat
+
+- name: fapolicyd | Select trust ownership for cleanup
+  ansible.builtin.set_fact:
+    _ls_fapolicyd_cleanup_owner: >-
+      {{ _ls_fapolicyd_owner if (_ls_fapolicyd_owner | length) > 0 else
+         ({'name': logstash_fapolicyd_trust_file, 'trust_file': _ls_fapolicyd_trust_file,
+           'state_file': _ls_fapolicyd_state_file}
+          if (not (_ls_fapolicyd_manage | bool)) and _ls_fapolicyd_current_state_stat.stat.exists else {}) }}
+
+- name: fapolicyd | Determine whether trust cleanup is required
+  ansible.builtin.set_fact:
+    _ls_fapolicyd_cleanup_required: >-
+      {{ (_ls_fapolicyd_cleanup_owner | length) > 0 and (
+           (not (_ls_fapolicyd_manage | bool))
+           or _ls_fapolicyd_cleanup_owner.name != logstash_fapolicyd_trust_file
+           or _ls_fapolicyd_cleanup_owner.trust_file != _ls_fapolicyd_trust_file
+           or _ls_fapolicyd_cleanup_owner.state_file != _ls_fapolicyd_state_file) }}
+
+- name: fapolicyd | Validate cleanup paths
+  ansible.builtin.assert:
+    that:
+      - _ls_fapolicyd_cleanup_owner.name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+      - not (_ls_fapolicyd_cleanup_owner.name is search('[.][.]'))
+      - _ls_fapolicyd_cleanup_owner.trust_file == '/etc/fapolicyd/trust.d/' ~ _ls_fapolicyd_cleanup_owner.name
+      - _ls_fapolicyd_cleanup_owner.state_file == '/etc/fapolicyd/' ~ _ls_fapolicyd_cleanup_owner.name ~ '.ansible.json'
+    fail_msg: >-
+      Refusing to remove an unvalidated fapolicyd path. The recorded name must be
+      a safe basename under /etc/fapolicyd/trust.d with its matching state file.
+  no_log: false
+  when: _ls_fapolicyd_cleanup_required | bool
+
+- name: fapolicyd | Remove the recorded trust file
+  ansible.builtin.file:
+    path: "{{ _ls_fapolicyd_cleanup_owner.trust_file }}"
+    state: absent
+  register: _ls_fapolicyd_cleanup_trust
+  when:
+    - _ls_fapolicyd_cleanup_required | bool
+    - not ansible_check_mode
+
+- name: fapolicyd | Remove the recorded trust state
+  ansible.builtin.file:
+    path: "{{ _ls_fapolicyd_cleanup_owner.state_file }}"
+    state: absent
+  register: _ls_fapolicyd_cleanup_state
+  when:
+    - _ls_fapolicyd_cleanup_required | bool
+    - not ansible_check_mode
+
+- name: fapolicyd | Remove the recorded ownership file
+  ansible.builtin.file:
+    path: "{{ _ls_fapolicyd_owner_file }}"
+    state: absent
+  register: _ls_fapolicyd_cleanup_owner
+  when:
+    - _ls_fapolicyd_cleanup_required | bool
+    - not ansible_check_mode
+
+- name: fapolicyd | Check whether fapolicyd needs a cleanup reload
+  ansible.builtin.command:
+    cmd: systemctl is-active fapolicyd
+  register: _ls_fapolicyd_cleanup_active
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - _ls_fapolicyd_cleanup_required | bool
+    - not ansible_check_mode
+
+- name: fapolicyd | Check for the cleanup reload CLI
+  ansible.builtin.stat:
+    path: /usr/sbin/fapolicyd-cli
+  register: _ls_fapolicyd_cleanup_cli
+  when:
+    - _ls_fapolicyd_cleanup_required | bool
+    - not ansible_check_mode
+
+- name: fapolicyd | Reload fapolicyd after owned trust cleanup
+  ansible.builtin.command:
+    cmd: /usr/sbin/fapolicyd-cli --update
+  register: _ls_fapolicyd_cleanup_reload
+  changed_when: true
+  when:
+    - _ls_fapolicyd_cleanup_required | bool
+    - not ansible_check_mode
+    - (_ls_fapolicyd_cleanup_active.stdout | default('') | trim) == 'active'
+    - (_ls_fapolicyd_cleanup_cli.stat.exists | default(false) | bool)
+    - (_ls_fapolicyd_cleanup_trust is changed or _ls_fapolicyd_cleanup_state is changed
+       or _ls_fapolicyd_cleanup_owner is changed)
+
 - name: fapolicyd | Record what this host trusts
   ansible.builtin.set_fact:
     _ls_fapolicyd_trust: >-
@@ -81,3 +217,22 @@
            != {'spec': _ls_fapolicyd_spec, 'fingerprint': _ls_fapolicyd_fingerprint.stdout}
         or (_ls_validate_helper is defined and _ls_validate_helper is changed)
         or (logstash_fapolicyd_force_trust | bool)
+
+- name: fapolicyd | Create the role ownership state directory
+  ansible.builtin.file:
+    path: "{{ logstash_conf_dir }}"
+    state: directory
+  when:
+    - _ls_fapolicyd_manage | bool
+    - not ansible_check_mode
+
+- name: fapolicyd | Record role trust ownership
+  ansible.builtin.copy:
+    dest: "{{ _ls_fapolicyd_owner_file }}"
+    content: "{{ [logstash_fapolicyd_trust_file, _ls_fapolicyd_trust_file, _ls_fapolicyd_state_file] | join('\n') ~ '\n' }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when:
+    - _ls_fapolicyd_manage | bool
+    - not ansible_check_mode

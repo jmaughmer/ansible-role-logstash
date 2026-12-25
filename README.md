@@ -429,7 +429,9 @@ logstash_firewall_services: [syslog]      # or named firewalld services
 | `logstash_firewall_services` | `[]` | Named firewalld services (firewalld only; list their ports for ufw) |
 
 Rules go into firewalld, or into ufw on a host running ufw instead (Ubuntu). The role never starts
-or enables a firewall. firewalld rules are added permanently and immediately. Preflight rejects entries that are not `port/proto` or
+or enables a firewall. Firewall management is explicitly **additive**: changing a nonempty port/service
+list to `[]` does not remove existing rules, and the role never purges unrelated rules. Remove stale
+rules deliberately with your firewall administrator tools. firewalld rules are added permanently and immediately. Preflight rejects entries that are not `port/proto` or
 `range/proto`, so a typo fails the run instead of quietly leaving an input unreachable. The API port
 is deliberately not opened: it binds to localhost. If neither firewalld nor ufw is active the role
 reports the ports that still have to be reachable.
@@ -518,7 +520,9 @@ into new gem directories, which the `logstash` user cannot load. What the role d
 
 The entries go in a file of their own under `/etc/fapolicyd/trust.d/`, which needs fapolicyd 1.1 or
 newer (RHEL 9 and 10 both ship that). Set `logstash_fapolicyd_trust: false` on anything older and manage
-trust yourself.
+trust yourself. Disabling trust or changing `logstash_fapolicyd_trust_file` removes the role-owned
+trust file and state recorded in `/etc/logstash/.ansible-fapolicyd-owner`, then reloads fapolicyd when
+it is active; unrelated trust files and entries are left alone. An unmarked/foreign file is not deleted.
 
 ### FIPS mode
 

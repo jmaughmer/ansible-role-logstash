@@ -52,7 +52,6 @@
 
 - name: Manage fapolicyd trust
   ansible.builtin.import_tasks: fapolicyd.yml
-  when: (logstash_fapolicyd_trust | string | lower) != 'false'
   tags: [logstash, logstash_plugins, logstash_pipelines, logstash_config]
 
 - name: Render settings
