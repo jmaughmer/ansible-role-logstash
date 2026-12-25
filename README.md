@@ -356,7 +356,9 @@ changes anything restarts Logstash through the rolling restart, so the new code 
 
 The role tells whether an update changed anything from Bundler's `Gemfile.lock`, which also
 catches dependencies and bundled plugins the update moved. To pin a plugin back to an older
-release, give its `version`.
+release, give its `version`. Source-pinned plugins are also reconciled when `source` changes:
+`/etc/logstash/.ansible-plugin-sources.json` stores only SHA-256 source hashes, and a missing,
+new, or changed hash causes one reinstall before subsequent runs become idempotent.
 
 `logstash-plugin` runs with a heap of `logstash_plugin_heap_size` (`1g`) rather than the one in
 `jvm.options`: an update needs more than 512 MB to resolve. If it dies anyway (out of memory,

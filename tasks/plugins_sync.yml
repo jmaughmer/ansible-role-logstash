@@ -14,6 +14,7 @@
   ansible.builtin.set_fact:
     cacheable: false
     _ls_plugin_home: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.home }}"
+    _ls_plugin_conf_dir: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.conf_dir }}"
     _ls_plugin_env: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.env }}"
     _ls_plugin_install_env: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.install_env }}"
     _ls_plugins_update: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.plugins_update }}"
@@ -54,6 +55,37 @@
   # The environment may carry proxy credentials from logstash_plugin_install_env.
   no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
 
+# Record only hashes of source URLs; the manifest never contains credentials.
+- name: "Plugins | Read recorded plugin sources on {{ _ls_plugin_host }}"
+  ansible.builtin.slurp:
+    src: "{{ _ls_plugin_conf_dir }}/.ansible-plugin-sources.json"
+  delegate_to: "{{ _ls_plugin_host }}"
+  register: _ls_plugin_source_state_raw
+  failed_when: false
+  check_mode: false
+
+- name: "Plugins | Initialize recorded plugin sources for {{ _ls_plugin_host }}"
+  ansible.builtin.set_fact:
+    _ls_plugin_source_state_parsed: {}
+
+- name: "Plugins | Parse recorded plugin sources for {{ _ls_plugin_host }}"
+  ansible.builtin.set_fact:
+    _ls_plugin_source_state_parsed: "{{ _ls_plugin_source_state_raw.content | b64decode | from_json }}"
+  when:
+    - _ls_plugin_source_state_raw.content is defined
+    - (_ls_plugin_source_state_raw.content | b64decode | trim | length) > 0
+  register: _ls_plugin_source_state_parse
+  ignore_errors: true
+  no_log: true
+
+- name: "Plugins | Load recorded plugin sources for {{ _ls_plugin_host }}"
+  ansible.builtin.set_fact:
+    _ls_plugin_source_state: >-
+      {{ _ls_plugin_source_state_parsed | default({})
+         if (not (_ls_plugin_source_state_parse.failed | default(false) | bool)
+             and _ls_plugin_source_state_parsed is mapping) else {} }}
+  no_log: true
+
 # Plugin items are either a name string or a dict (name, version, source, state).
 - name: "Plugins | Work out plugin changes for {{ _ls_plugin_host }}"
   vars:
@@ -70,6 +102,26 @@
     _ls_plugin_present_dicts: >-
       {{ _ls_plugin_raw | select('mapping') | rejectattr('name', 'in', _ls_plugin_absent_items | map(attribute='name') | list) | list }}
 
+- name: "Plugins | Work out source changes for {{ _ls_plugin_host }}"
+  ansible.builtin.set_fact:
+    _ls_plugin_desired_sources: >-
+      {%- set ns = namespace(map={}) -%}
+      {%- for source_item in (_ls_plugin_present_dicts | selectattr('source', 'defined') | list) -%}
+      {%- set ns.map = ns.map | combine({source_item.name: (source_item.source | string | hash('sha256'))}) -%}
+      {%- endfor -%}
+      {{ ns.map }}
+    _ls_plugin_source_reinstall: >-
+      {%- set ns = namespace(names=[]) -%}
+      {%- for source_item in (_ls_plugin_present_dicts | selectattr('source', 'defined') | list) -%}
+      {%- if source_item.name in _ls_plugin_installed -%}
+      {%- set desired = source_item.source | string | hash('sha256') -%}
+      {%- if _ls_plugin_source_state.get(source_item.name) != desired -%}
+      {%- set ns.names = ns.names + [source_item.name] -%}
+      {%- endif -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ ns.names }}
+
 - name: "Plugins | Select plugins to remove on {{ _ls_plugin_host }}"
   vars:
     # "name (version)" for every pinned plugin, in the same format as `list --verbose`
@@ -82,7 +134,8 @@
     _ls_plugin_remove: >-
       {{ ((_ls_plugin_absent | intersect(_ls_plugin_installed))
           + (_ls_plugin_pinned_lines | difference(_ls_plugin_lines)
-             | map('regex_replace', ' [(].*$', '') | list | intersect(_ls_plugin_installed))) | unique }}
+             | map('regex_replace', ' [(].*$', '') | list | intersect(_ls_plugin_installed))
+          + _ls_plugin_source_reinstall) | unique }}
 
 - name: "Plugins | Remove plugins on {{ _ls_plugin_host }}"
   ansible.builtin.command:
@@ -182,6 +235,17 @@
       delay: "{{ _ls_plugin_task_delay }}"
       changed_when: "'ansible: installed plugin versions changed' in (_ls_plugin_updated.stdout | default(''))"
       no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
+
+- name: "Plugins | Record desired source hashes on {{ _ls_plugin_host }}"
+  ansible.builtin.copy:
+    dest: "{{ _ls_plugin_conf_dir }}/.ansible-plugin-sources.json"
+    content: "{{ _ls_plugin_desired_sources | to_nice_json }}"
+    owner: root
+    group: root
+    mode: "0600"
+  delegate_to: "{{ _ls_plugin_host }}"
+  no_log: true
+  when: not ansible_check_mode
 
 - name: "Plugins | Record plugin changes for {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:

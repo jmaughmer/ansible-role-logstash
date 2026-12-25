@@ -62,7 +62,7 @@
     # The environment can contain proxy credentials, so keep it out of fact
     # caching and mask this task whenever that environment is present.
     _ls_plugin_config: >-
-      {{ {'home': logstash_home, 'env': _ls_plugin_env,
+      {{ {'home': logstash_home, 'conf_dir': logstash_conf_dir, 'env': _ls_plugin_env,
           'install_env': logstash_plugin_install_env,
           'plugins_update': logstash_plugins_update,
           'download_async_timeout': logstash_download_async_timeout,
