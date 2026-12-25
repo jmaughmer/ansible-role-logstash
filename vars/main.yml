@@ -207,8 +207,11 @@ _ls_fapolicyd_manage: >-
      or ((logstash_fapolicyd_trust | string | lower) == 'auto'
          and (_ls_fapolicyd_state.stdout | default('') | trim) == 'active') }}
 
+# URL authorities require brackets around IPv6 literals; keep IPv4 hosts unchanged.
 _ls_api_client_host: >-
-  {{ '127.0.0.1' if logstash_api_http_host == 'localhost' else logstash_api_http_host }}
+  {{ '127.0.0.1' if logstash_api_http_host == 'localhost'
+     else ('[' ~ logstash_api_http_host ~ ']' if ':' in logstash_api_http_host
+           and not logstash_api_http_host.startswith('[') else logstash_api_http_host) }}
 _ls_api_auth: "{{ (logstash_api_enabled | bool) and ((logstash_api_auth_basic_username | length) > 0) }}"
 
 _ls_keystore_env: >-
