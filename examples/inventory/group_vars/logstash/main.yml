@@ -39,7 +39,8 @@ logstash_dead_letter_queue:
 # The certificate has to cover every name senders use: the host's own name for
 # beats, and the virtual address keepalived serves for syslog senders. With
 # ansible-role-elastic-tls that is the certificate's dns/ip list; with a
-# certificate from your own CA, ask for both names in the SANs.
+# certificate from your own CA, ask for DNS:<inventory_hostname>,
+# DNS:logstash.example.com and IP Address:192.0.2.11 in every node certificate.
 logstash_ssl_certificate_names: ["{{ inventory_hostname }}"]
 # CA that issued the Elasticsearch HTTP certificates (used by the es-output pipeline)
 logstash_ssl_ca_certificate: |

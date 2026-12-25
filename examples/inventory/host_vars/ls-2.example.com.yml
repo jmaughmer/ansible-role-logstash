@@ -1,6 +1,9 @@
 ---
 logstash_heap_size: "4g"
 
+# Required SANs in the replacement node certificate (static verification):
+#   DNS:ls-2.example.com, DNS:logstash.example.com, IP Address:192.0.2.11
+# The placeholder below is not a certificate; install a certificate containing all three.
 ssl_certificates:
   - name: "ls-2.example.com"
     certificate:

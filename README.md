@@ -333,6 +333,17 @@ ssl_certificates:
 ``logstash_ssl_ca_certificate_path`` does the same for the CA when it is not part of the entry. Inline content wins when an
 entry carries both.
 
+For the Keepalived/Logstash example, every node certificate must contain `DNS:<node-name>`,
+`DNS:logstash.example.com`, and `IP Address:192.0.2.11`. The example placeholders are not
+certificates; replace them with certificates containing those SANs. Verify a replacement statically
+(without a network connection) using `examples/verify_certificate_sans.py`:
+
+```bash
+python3 examples/verify_certificate_sans.py /path/ls-1.example.com.crt \
+  --dns ls-1.example.com --dns logstash.example.com --ip 192.0.2.11
+# Repeat with ls-2.example.com for the second node.
+```
+
 Note that Let's Encrypt issues server certificates only. That is enough for Logstash inputs that only serve clients, but a private CA is simpler when beats also authenticate with certificates.
 
 ## Plugins
