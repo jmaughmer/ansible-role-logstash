@@ -156,9 +156,56 @@
         - (_ls_batch_index + 1) < (_ls_roll_batches | length)
 
   rescue:
+    # A failed batch may have stopped every host before the failure. Make a
+    # best-effort recovery attempt for all of them, but never hide the original
+    # error behind a recovery failure.
+    - name: Rolling restart | Recover Logstash after failed batch
+      ansible.builtin.systemd:
+        name: logstash
+        state: started
+        daemon_reload: "{{ (_ls_batch_upgrades | length) > 0 }}"
+        no_block: true
+      delegate_to: "{{ item }}"
+      loop: "{{ _ls_batch }}"
+      ignore_errors: true
+
+    - name: Rolling restart | Wait for recovered Logstash service
+      ansible.builtin.command:
+        cmd: systemctl is-active logstash
+      delegate_to: "{{ item }}"
+      loop: "{{ _ls_batch }}"
+      register: _ls_recovery_active
+      until: (_ls_recovery_active.stdout | trim) == 'active'
+      retries: "{{ logstash_api_retries }}"
+      delay: "{{ logstash_api_delay }}"
+      changed_when: false
+      ignore_errors: true
+
+    - name: Rolling restart | Wait for recovered pipeline health
+      ansible.builtin.uri:
+        url: "{{ hostvars[item]._ls_api_url }}/_node/stats/pipelines"
+        url_username: "{{ hostvars[item].logstash_api_auth_basic_username if (hostvars[item].logstash_api_auth_basic_username | default('') | length) > 0 else omit }}"
+        url_password: "{{ hostvars[item].logstash_api_auth_basic_password if (hostvars[item].logstash_api_auth_basic_username | default('') | length) > 0 else omit }}"
+        force_basic_auth: "{{ (hostvars[item].logstash_api_auth_basic_username | default('') | length) > 0 }}"
+        timeout: "{{ logstash_api_timeout }}"
+      delegate_to: "{{ item }}"
+      loop: "{{ _ls_batch }}"
+      register: _ls_recovery_pipelines
+      until:
+        - (_ls_recovery_pipelines.status | default(-1)) == 200
+        - >-
+          (_ls_recovery_pipelines.json.pipelines | default({})) | dict2items
+          | selectattr('value.events', 'mapping') | map(attribute='key') | reject('match', '^[.]') | sort
+          == hostvars[item]._ls_expected_pipeline_ids | sort
+      retries: "{{ logstash_api_retries }}"
+      delay: "{{ logstash_api_delay }}"
+      when: hostvars[item]._ls_api_enabled | default(true) | bool
+      ignore_errors: true
+
     - name: Rolling restart | Stop after failed batch
       ansible.builtin.fail:
         msg: >-
           Rolling restart failed for batch [{{ _ls_batch | join(', ') }}] at task
           '{{ ansible_failed_task.name | default('unknown') }}'. No further hosts were restarted.
-          Check `journalctl -u logstash` and {{ logstash_path_logs }}/logstash-plain.log on those hosts.
+          Recovery was attempted; check `journalctl -u logstash` and
+          {{ logstash_path_logs }}/logstash-plain.log on those hosts.
