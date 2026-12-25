@@ -85,7 +85,9 @@
       until: _ls_apt_update is not failed
       retries: "{{ logstash_task_retries }}"
       delay: "{{ logstash_task_delay }}"
-      when: _ls_apt_source_file is changed or _ls_apt_key is changed
+      when:
+        - (_ls_apt_source_file is changed or _ls_apt_key is changed)
+        - not ansible_check_mode
 
 # ---------------------------------------------------------------- satellite
 # The repository comes from Red Hat Satellite / Katello through

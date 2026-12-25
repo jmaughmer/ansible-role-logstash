@@ -13,7 +13,9 @@
   delay: "{{ logstash_task_delay }}"
   changed_when: false
   check_mode: false
-  when: _ls_pkg_mgr == 'apt'
+  when:
+    - _ls_pkg_mgr == 'apt'
+    - not ansible_check_mode
 
 # apt-cache madison prints 'logstash | 9.5.4 | <source>' per version.
 - name: Install | Query available Logstash versions
