@@ -108,6 +108,7 @@
       - >-
         (item.state | default('present')) == 'absent'
         or ((item.config is defined or item.templates is defined) != (item.path_config is defined))
+      - item.path_config is not defined or (item.path_config is string and (item.path_config | length) > 0)
       - (item.queue | default({})).keys() | difference(_ls_queue_setting_map.keys()) | length == 0
       - (item.dead_letter_queue | default({})).keys() | difference(_ls_dlq_setting_map.keys()) | length == 0
       - ((item.queue | default({})).type | default('memory')) in ['memory', 'persisted']
@@ -128,8 +129,20 @@
   ansible.builtin.assert:
     that:
       - _ls_pipelines_present | length > 0
-      - logstash_pipelines | map(attribute='id') | list | length == logstash_pipelines | map(attribute='id') | unique | list | length
-    fail_msg: logstash_pipelines needs at least one present pipeline and pipeline ids must be unique.
+    fail_msg: logstash_pipelines needs at least one present pipeline.
+    quiet: true
+
+- name: Preflight | Verify unique pipeline ids and effective paths
+  ansible.builtin.assert:
+    that:
+      - _ls_pipeline_all_ids | unique | length == _ls_pipeline_all_ids | length
+      - _ls_pipeline_paths | unique | length == _ls_pipeline_paths | length
+      - _ls_pipeline_external_paths | unique | length == _ls_pipeline_external_paths | length
+      - (_ls_pipeline_paths | intersect(_ls_pipeline_external_paths) | length) == 0
+    fail_msg: >-
+      Pipeline ids must be unique after string conversion. Managed filenames and
+      path_config values must also be unique, and a path_config must not collide
+      with a managed pipeline file.
     quiet: true
 
 - name: Preflight | Record the pipelines this host should run

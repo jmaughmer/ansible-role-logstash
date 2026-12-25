@@ -54,9 +54,26 @@ _ls_pipeline_item_keys: >-
 # strictly undefined in equalto).
 _ls_pipelines_absent: >-
   {{ logstash_pipelines | selectattr('state', 'defined') | selectattr('state', 'equalto', 'absent') | list }}
+# IDs are strings in pipelines.yml and in filenames. Compare their normalized
+# form as well, so numeric 1 and quoted "1" cannot select different pipelines.
 _ls_pipelines_present: >-
-  {{ logstash_pipelines | rejectattr('id', 'in', _ls_pipelines_absent | map(attribute='id') | list) | list }}
+  {%- set ns = namespace(items=[]) -%}
+  {%- set absent_ids = _ls_pipelines_absent | map(attribute='id') | map('string') | list -%}
+  {%- for pipeline in logstash_pipelines -%}
+  {%-   if (pipeline.id | string) not in absent_ids -%}
+  {%-     set ns.items = ns.items + [pipeline] -%}
+  {%-   endif -%}
+  {%- endfor -%}
+  {{ ns.items }}
+_ls_pipeline_all_ids: "{{ logstash_pipelines | map(attribute='id') | map('string') | list }}"
 _ls_pipeline_ids: "{{ _ls_pipelines_present | map(attribute='id') | map('string') | list }}"
+_ls_pipeline_paths: >-
+  {{ _ls_pipelines_present | rejectattr('path_config', 'defined') | map(attribute='id')
+     | map('string') | map('regex_replace', '^', logstash_pipeline_dir ~ '/')
+     | map('regex_replace', '$', '.conf') | list }}
+_ls_pipeline_external_paths: >-
+  {{ _ls_pipelines_present | selectattr('path_config', 'defined') | map(attribute='path_config')
+     | map('string') | list }}
 
 # Base directories for persisted queues / dead letter queues (Logstash appends
 # the pipeline id).
