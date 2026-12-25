@@ -206,7 +206,7 @@ logstash_pipelines:
   - It has access to the keystore and `logstash_environment`, so `${VAR}` references resolve.
   - An invalid pipeline fails the task and is never written.
   - Each changed pipeline costs one short JVM start.
-- **Removal.** `.conf` files in `logstash_pipeline_dir` that aren't listed are removed when `logstash_pipelines_purge` is true.
+- **Removal.** `.conf` files in `logstash_pipeline_dir` that aren't listed are removed when `logstash_pipelines_purge` is true. External `path_config` targets are kept, and preflight rejects external paths inside that role-owned directory or containing parent-directory traversal; manage and validate those external files outside the role instead.
 - **Order of changes.** New files are written first, then `pipelines.yml`, then old files are removed, so automatic reload never sees a missing file.
 - **Unknown keys.** Keys that aren't recognised at the pipeline, queue or dead-letter-queue level fail preflight, which catches typos such as `worker:` or `maxbytes:`.
 

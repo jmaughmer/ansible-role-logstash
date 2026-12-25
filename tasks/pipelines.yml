@@ -69,8 +69,9 @@
   vars:
     _ls_found_paths: "{{ _ls_pipeline_found.files | map(attribute='path') | list }}"
     _ls_keep_paths: >-
-      {{ _ls_pipelines_present | rejectattr('path_config', 'defined') | map(attribute='id')
-         | map('regex_replace', '^', logstash_pipeline_dir ~ '/') | map('regex_replace', '$', '.conf') | list }}
+      {{ (_ls_pipelines_present | rejectattr('path_config', 'defined') | map(attribute='id')
+          | map('regex_replace', '^', logstash_pipeline_dir ~ '/') | map('regex_replace', '$', '.conf') | list)
+         + _ls_pipeline_external_paths }}
     _ls_absent_paths: >-
       {{ _ls_pipelines_absent | map(attribute='id')
          | map('regex_replace', '^', logstash_pipeline_dir ~ '/') | map('regex_replace', '$', '.conf') | list }}

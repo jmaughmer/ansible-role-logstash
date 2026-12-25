@@ -145,6 +145,20 @@
       with a managed pipeline file.
     quiet: true
 
+- name: Preflight | Keep external pipelines outside the purge directory
+  ansible.builtin.assert:
+    that:
+      - item.path_config is not defined or item.path_config is not search('(^|/)\\.\\.(/|$)')
+      - item.path_config is not defined or not (item.path_config is match('^' ~ (logstash_pipeline_dir | regex_escape) ~ '(/|$)'))
+    fail_msg: >-
+      External path_config for pipeline '{{ item.id }}' must not contain parent-directory
+      traversal or point inside logstash_pipeline_dir ({{ logstash_pipeline_dir }}), which
+      the role owns and purges.
+    quiet: true
+  loop: "{{ _ls_pipelines_present }}"
+  loop_control:
+    label: "{{ item.id }}"
+
 - name: Preflight | Record the pipelines this host should run
   ansible.builtin.set_fact:
     _ls_expected_pipeline_ids: "{{ _ls_pipeline_ids }}"
