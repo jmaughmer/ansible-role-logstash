@@ -296,7 +296,7 @@ ssl_certificates:
       # passphrase: !vault | ...             # only for encrypted PEM keys
 ```
 
-`logstash_ssl_certificate_names` selects which entries to install. The example uses the inventory hostname. Each selected entry is installed into `logstash_ssl_dir` as:
+`logstash_ssl_certificate_names` selects which entries to install. The example uses the inventory hostname. Names must be safe basenames (alphanumeric first character, then letters/digits/`_`/`.`/`-`, with no path separators or `..`); preflight rejects unsafe names before constructing certificate paths. Each selected entry is installed into `logstash_ssl_dir` as:
 
 - `<name>.crt`
 - `<name>.key`, the key as supplied

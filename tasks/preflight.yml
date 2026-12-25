@@ -224,6 +224,22 @@
     quiet: true
   no_log: "{{ logstash_no_log }}"
 
+- name: Preflight | Verify TLS certificate names are safe basenames
+  ansible.builtin.assert:
+    that:
+      - item.name is string
+      - item.name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+      - item.name is not search('[.][.]')
+    fail_msg: >-
+      TLS certificate name '{{ item.name }}' is not a safe basename. Use letters, digits,
+      underscore, dot or dash, start with a letter or digit, and do not contain path
+      separators, absolute paths, or '..'.
+    quiet: true
+  loop: "{{ _ls_ssl_entries }}"
+  loop_control:
+    label: "{{ item.name | default('unnamed') }}"
+  no_log: "{{ logstash_no_log }}"
+
 - name: Preflight | Verify firewall settings
   ansible.builtin.assert:
     that:
