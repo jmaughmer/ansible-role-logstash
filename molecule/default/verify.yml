@@ -8,12 +8,19 @@
   gather_facts: false
   become: true
   tasks:
-    - name: Logstash is running and enabled
-      ansible.builtin.systemd:
-        name: logstash
-        state: started
-        enabled: true
-      register: ls_service
+    - name: Logstash service is active
+      ansible.builtin.command:
+        cmd: systemctl is-active logstash
+      register: ls_service_active
+      changed_when: false
+      failed_when: (ls_service_active.stdout | trim) != 'active'
+
+    - name: Logstash service is enabled
+      ansible.builtin.command:
+        cmd: systemctl is-enabled logstash
+      register: ls_service_enabled
+      changed_when: false
+      failed_when: (ls_service_enabled.stdout | trim) != 'enabled'
 
     - name: The pipeline ran (events processed per Logstash's own stats)
       ansible.builtin.uri:
