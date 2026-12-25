@@ -1,8 +1,8 @@
 ---
 # Runs once, after the VMs are created: gets the boxes ansible-ready. The
-# lab templates self-configure labnet DNS since 2026-11-13, but the
-# resolv.conf task cures a DHCP hiccup and the dnf priming keeps a
-# boot-time DNS stall from killing the first metadata fetch. Privilege comes
+# lab templates self-configure VLAN 10 DNS, but the resolv.conf task verifies
+# a DHCP resolver and cures a DHCP hiccup; package priming is guarded by the
+# guest package manager. Privilege comes
 # from become: true on the play (the driver's SSH lands as a sudo user).
 - name: Get the VMs ready for ansible-core
   hosts: all
@@ -11,6 +11,29 @@
   tasks:
     - name: Wait for SSH to be up after first boot
       ansible.builtin.wait_for_connection:
+
+    # mlab/driver assertion: one Ethernet NIC and an address in VLAN 10.
+    # These are read-only checks; no NIC or firewall is changed.
+    - name: Read the lab NIC topology
+      ansible.builtin.command:
+        cmd: ip -o link show
+      register: _lab_links
+      changed_when: false
+
+    - name: Read the lab IPv4 topology
+      ansible.builtin.command:
+        cmd: ip -4 -o addr show
+      register: _lab_ipv4
+      changed_when: false
+
+    - name: Assert one NIC on the VLAN 10 lab network
+      ansible.builtin.assert:
+        that:
+          - _lab_links.stdout | regex_findall('link/ether') | length == 1
+          - _lab_ipv4.stdout is search('inet 10[.]90[.]0[.]')
+        fail_msg: >-
+          Expected exactly one Ethernet NIC and an IPv4 address in 10.90.0.0/24
+          (virtio,bridge=vmbr0,tag=10); refusing an unexpected lab topology.
 
     # The lab templates enable cloud-init's package_update_upgrade_install, so a
     # fresh clone spends its first minutes running `dnf -y upgrade`. dnf takes its
@@ -34,26 +57,73 @@
         exit 1
       changed_when: false
 
-    # The AlmaLinux cloud templates were first booted on the LAN, so they can
-    # carry a stale /etc/resolv.conf that EL9's cloud images never update
-    # (NM dns=none; cloud-init owns the file). Rewrite it from the lease.
-    - name: Point resolv.conf at the labnet DNS from DHCP
+    # Keep working DNS as-is. Otherwise try each DHCP-provided resolver on the
+    # actual default interface and verify it with getent. The gateway is only a
+    # fallback after a successful resolver probe; restore the original file if
+    # neither DHCP nor the gateway provides working DNS.
+    - name: Point resolv.conf at a verified DHCP DNS resolver
       ansible.builtin.raw: |
-        gw=$(ip -4 route | awk '/default via/ {print $3; exit}')
-        test -n "$gw"
+        if getent hosts mirrors.almalinux.org >/dev/null 2>&1; then
+          exit 0
+        fi
+        iface=$(ip -4 route show default | awk '/^default/ {for (i=1; i<=NF; i++) if ($i == "dev") {print $(i+1); exit}}')
+        gw=$(ip -4 route show default | awk '/^default/ {print $3; exit}')
+        if [ -z "$iface" ]; then
+          echo 'No default IPv4 interface found' >&2
+          exit 1
+        fi
+        resolv=/etc/resolv.conf
+        backup=$(mktemp) || exit 1
+        cp "$resolv" "$backup" || { rm -f "$backup"; exit 1; }
+        try_resolver() {
+          printf 'nameserver %s\n' "$1" > "$resolv"
+          getent hosts mirrors.almalinux.org >/dev/null 2>&1
+        }
         dns=""
-        for d in $(nmcli -t -f IP4.DNS device show eth0 | cut -d: -f2); do
-          [ "$d" = "$gw" ] && dns=$d
-        done
-        printf 'nameserver %s\n' "${dns:-$gw}" > /etc/resolv.conf
-      changed_when: true
+        if command -v nmcli >/dev/null 2>&1; then
+          for d in $(nmcli -t -f IP4.DNS device show "$iface" 2>/dev/null | cut -d: -f2); do
+            [ -n "$d" ] || continue
+            if try_resolver "$d"; then
+              dns=$d
+              break
+            fi
+          done
+        fi
+        if [ -z "$dns" ] && [ -n "$gw" ] && try_resolver "$gw"; then
+          dns=$gw
+        fi
+        if [ -n "$dns" ]; then
+          echo updated
+          rm -f "$backup"
+          exit 0
+        fi
+        cp "$backup" "$resolv"
+        rm -f "$backup"
+        echo "No working DNS resolver on $iface (DHCP: $dns, gateway: $gw)" >&2
+        exit 1
+      register: _lab_resolv
+      changed_when: "'updated' in (_lab_resolv.stdout | default(''))"
 
-    # Labnet DNS can hiccup while several VMs boot at once, which used to
-    # kill a first dnf call (Curl error 6). Prime name and metadata here with
-    # bounded retries; the role's dnf then finds fresh metadata.
-    - name: Prime DNS and dnf metadata
-      ansible.builtin.raw: >-
-        /bin/sh -c "for i in 1 2 3 4 5; do
-        if getent hosts mirrors.almalinux.org && dnf -y -q makecache;
-        then exit 0; fi; sleep 10; done; exit 1"
+    # Prime only with the package manager present; other guests need just a
+    # working resolver. apt guests must not receive a dnf operation.
+    - name: Prime DNS and package metadata
+      ansible.builtin.raw: |
+        if command -v dnf >/dev/null 2>&1; then
+          for i in 1 2 3 4 5; do
+            if getent hosts mirrors.almalinux.org >/dev/null 2>&1 && dnf -y -q makecache; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+        elif command -v apt-get >/dev/null 2>&1; then
+          for i in 1 2 3 4 5; do
+            if getent hosts archive.ubuntu.com >/dev/null 2>&1 && apt-get -qq update; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+        fi
+        getent hosts mirrors.almalinux.org
       changed_when: false
