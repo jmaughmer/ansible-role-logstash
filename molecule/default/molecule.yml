@@ -1,6 +1,6 @@
 ---
-# Tests run on the Proxmox test lab: two real KVM VMs cloned from the lab
-# fleet onto the isolated labnet network (EL release chosen by LAB_TEMPLATE),
+# Tests run only through mlab on the Proxmox control CT: two real KVM VMs cloned
+# from the lab fleet onto VLAN 10 (EL release chosen by LAB_TEMPLATE),
 # SELinux enforcing — the paths containers never could.
 # converge.yml is a wrapper around the repo's own examples/playbook.yml; the
 # pipeline comes from the inline group_vars below: a generator to stdout, so
@@ -10,14 +10,14 @@
 # machine. The driver's SSH lands as a sudo user; the plays' become: true
 # runs the tasks privileged through it.
 #
-# Default VMIDs are the repo's 9305-9306 band, via LAB_VMID_0/1 so the lab's
-# `mlab` runner can claim a free band per run and allow parallel runs of this
-# repo; a plain molecule test uses the pinned band, one lab run at a time.
+# mlab claims VMIDs in 9400-9499 and exports LAB_RUN_TAG plus LAB_VMID_0/1.
+# There are deliberately no VMID fallbacks. The first platform name is the bare
+# run tag: when it is unset, Molecule expands it to an empty name and fails before
+# any create or destroy action. Raw `molecule test` is prohibited, even with
+# explicitly supplied VMIDs.
 #
-# Run on the lab's molecule control machine:
-#   /root/labnet/mlab test -s default              # parallel-safe, recommended
-#   molecule test                                  # pinned band
-#   LAB_TEMPLATE=template-alma10 molecule test     # the other EL release
+# Run only on the lab's molecule control machine:
+#   /root/labnet/mlab test -s default
 role_name_check: 1
 
 dependency:
@@ -39,15 +39,15 @@ driver:
     timeout: ${LAB_TIMEOUT:-300}
 
 platforms:
-  - name: log-default-1
+  - name: ${LAB_RUN_TAG}
     template_name: ${LAB_TEMPLATE:-template-alma9}
-    newid: ${LAB_VMID_0:-9305}
+    newid: ${LAB_VMID_0}
     groups: [logstash]
     memory: 3072
 
-  - name: log-default-2
+  - name: ${LAB_RUN_TAG}-2
     template_name: ${LAB_TEMPLATE:-template-alma9}
-    newid: ${LAB_VMID_1:-9306}
+    newid: ${LAB_VMID_1}
     groups: [logstash]
     memory: 3072
 
@@ -80,7 +80,6 @@ verifier:
 
 scenario:
   test_sequence:
-    - destroy
     - syntax
     - create
     - prepare

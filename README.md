@@ -572,38 +572,33 @@ Java's default.
 ## Testing
 
 [`molecule/default/`](molecule/default/) runs the role against two real KVM VMs cloned from the
-Proxmox test lab's fleet onto its isolated labnet network — SELinux enforcing,
-each VM with its own kernel. The pipeline is a generator to stdout (`molecule`), so no fixture
-service is needed; the point is the machinery around it: pipeline rendering and validation, the
-API, the service, and a second converge that must change nothing. converge is the repo's own
-[`examples/playbook.yml`](examples/playbook.yml). The sequence is destroy → syntax → create →
-prepare → converge → idempotence → verify → destroy, and `verify.yml` checks:
+Proxmox test lab's fleet onto VLAN 10 — SELinux enforcing, each VM with its own kernel. The
+pipeline is a generator to stdout (`molecule`), so no fixture service is needed; the point is the
+machinery around it: pipeline rendering and validation, the API when enabled, the service, and a
+second converge that must change nothing. converge is the repo's own
+[`examples/playbook.yml`](examples/playbook.yml). The sequence is syntax → create → prepare →
+converge → idempotence → verify → destroy; there is no implicit initial destroy. `verify.yml`
+checks:
 
-- Logstash runs and is enabled, at the version `logstash_version` promises;
-- the pipeline ran — ten events out, per Logstash's own `/_node/stats` API;
+- the Logstash service is active and enabled, at the version `logstash_version` promises;
+- when the API is enabled, the pipeline ran — ten events out, per Logstash's own `/_node/stats` API;
 - this boot's journal holds no `[ERROR]`.
 
-Tests run on the lab's molecule control machine: `molecule`, `molecule-proxmox` and the role's
-collections are preinstalled there, and the driver's connection secrets and SSH key live only in
-its own config files. Nothing lab-specific is in this repo beyond the fleet template name and the
-default VMID band (9305–9306); hosts, tokens and subnets never leave the control machine. The Test
-Lab project's `molecule-labnet/` directory documents the lab itself. Each VM gets 3 GB (the
-driver's memory passthrough). `LAB_TEMPLATE` picks the guest release (default `template-alma9`;
-also `template-alma10`):
+Tests run only on the lab's molecule control machine through `mlab`: `molecule`,
+`molecule-proxmox` and the role's collections are preinstalled there, and the driver's connection
+secrets and SSH key live only in its own config files. Hosts, tokens and subnets never leave the
+control machine. Each VM gets 3 GB (the driver's memory passthrough). `LAB_TEMPLATE` picks the
+guest release (default `template-alma9`; also `template-alma10`). Raw `molecule test` is
+prohibited, including with explicitly supplied VMIDs. Use only:
 
 ```bash
-molecule test                                   # AlmaLinux 9, SELinux enforcing
-LAB_TEMPLATE=template-alma10 molecule test      # the other EL release
+/root/labnet/mlab test -s default               # control-CT, parallel-safe run
 ```
 
-The VMIDs come from `LAB_VMID_0/1` and default to the pinned 9305–9306 band, so a plain
-`molecule test` means one lab run of this repo at a time. For several runs of this repo at once,
-use the lab's `mlab` wrapper, which claims a free VMID band (and an isolated ephemeral directory)
-per run:
-
-```bash
-/root/labnet/mlab test -s default               # parallel-safe run on the control machine
-```
+`mlab` claims an isolated ephemeral directory and VMIDs in 9400–9499, and exports `LAB_RUN_TAG`
+and `LAB_VMID_0/1`. The scenario has no VMID fallbacks and fails closed when those values or the
+run tag are missing. For stepped runs, use the `mlab` create/converge/verify/destroy workflow
+documented by the Test Lab project.
 
 Lint with `yamllint .` and `ansible-lint` (configured by [`.yamllint`](.yamllint) and
 [`.ansible-lint`](.ansible-lint)). There is no CI; run the lint and Molecule from the control
