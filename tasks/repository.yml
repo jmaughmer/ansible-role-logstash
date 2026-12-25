@@ -39,6 +39,57 @@
     - logstash_repo_source == 'elastic'
     - _ls_pkg_mgr == 'apt'
   block:
+    - name: Repository | Inspect the shared apt source
+      ansible.builtin.stat:
+        path: "{{ _ls_apt_source }}"
+        follow: false
+      register: _ls_apt_source_stat
+
+    - name: Repository | Read the shared apt source without logging it
+      ansible.builtin.slurp:
+        src: "{{ _ls_apt_source }}"
+      register: _ls_apt_existing_source
+      failed_when: false
+      check_mode: false
+      no_log: "{{ logstash_no_log }}"
+
+    - name: Repository | Refuse conflicting or untrusted shared apt sources
+      ansible.builtin.assert:
+        that:
+          - not _ls_apt_source_stat.stat.exists or (
+              not (_ls_apt_source_stat.stat.islnk | default(false) | bool)
+              and _ls_apt_existing_source.content is defined
+              and (_ls_apt_existing_source.content | b64decode) is search('(?m)^URIs:[ \\t]*' ~ (logstash_repo_baseurl | regex_escape) ~ '[ \\t]*$')
+              and (_ls_apt_existing_source.content | b64decode) is search('(?m)^Signed-By:[ \\t]*' ~ (_ls_apt_keyring | regex_escape) ~ '[ \\t]*$')
+              and not ((_ls_apt_existing_source.content | b64decode) is search('(?im)^Trusted:[ \\t]*yes[ \\t]*$')))
+        fail_msg: >-
+          The shared Elastic apt source {{ _ls_apt_source }} has a different URI,
+          signing keyring, symlink, or Trusted: yes setting. Refusing to overwrite
+          it; coordinate a deliberate source ownership/rotation change instead.
+      no_log: false
+
+    - name: Repository | Reject untrusted shared apt repositories
+      ansible.builtin.assert:
+        that:
+          - logstash_repo_gpgcheck | bool
+        fail_msg: >-
+          Trusted: yes is unsupported for shared Elastic apt repositories. Enable
+          logstash_repo_gpgcheck and use a Signed-By keyring instead.
+      no_log: false
+
+    - name: Repository | Inspect the shared apt keyring
+      ansible.builtin.stat:
+        path: "{{ _ls_apt_keyring }}"
+        follow: false
+      register: _ls_apt_keyring_stat
+
+    - name: Repository | Refuse a symlinked shared apt keyring
+      ansible.builtin.assert:
+        that:
+          - not (_ls_apt_keyring_stat.stat.islnk | default(false) | bool)
+        fail_msg: The shared apt keyring must not be a symlink.
+      no_log: false
+
     - name: Repository | Create the apt keyring directory
       ansible.builtin.file:
         path: "{{ _ls_apt_keyring | dirname }}"
@@ -48,7 +99,65 @@
         mode: "0755"
       when: logstash_repo_gpgcheck | bool
 
-    # Downloaded once; delete the file to fetch a rotated key.
+    # If a shared keyring already exists, download the desired key to a temporary
+    # location and compare checksums. A mismatch is a deliberate rotation event,
+    # not permission to overwrite a trust anchor used by other Elastic roles.
+    - name: Repository | Create a temporary apt key staging directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: _ls_apt_key_staging
+      changed_when: false
+      when:
+        - _ls_apt_keyring_stat.stat.exists
+        - not ansible_check_mode
+
+    - name: Repository | Stage the desired Elastic GPG key
+      ansible.builtin.get_url:
+        url: "{{ logstash_repo_gpgkey }}"
+        dest: "{{ _ls_apt_key_staging.path }}/elastic.asc"
+        force: true
+        mode: "0600"
+      register: _ls_apt_key_staged_download
+      changed_when: false
+      until: _ls_apt_key_staged_download is not failed
+      retries: "{{ logstash_task_retries }}"
+      delay: "{{ logstash_task_delay }}"
+      when:
+        - _ls_apt_keyring_stat.stat.exists
+        - not ansible_check_mode
+
+    - name: Repository | Inspect the staged Elastic GPG key
+      ansible.builtin.stat:
+        path: "{{ _ls_apt_key_staging.path }}/elastic.asc"
+      register: _ls_apt_key_staged
+      changed_when: false
+      when:
+        - _ls_apt_keyring_stat.stat.exists
+        - not ansible_check_mode
+
+    - name: Repository | Verify shared apt keyring before any rotation
+      ansible.builtin.assert:
+        that:
+          - _ls_apt_keyring_stat.stat.checksum == _ls_apt_key_staged.stat.checksum
+        fail_msg: >-
+          The shared apt keyring differs from the desired Elastic key. Refusing to
+          overwrite it; coordinate a deliberate key rotation with all Elastic roles.
+      no_log: false
+      when:
+        - _ls_apt_keyring_stat.stat.exists
+        - not ansible_check_mode
+
+    - name: Repository | Remove the temporary apt key staging directory
+      ansible.builtin.file:
+        path: "{{ _ls_apt_key_staging.path }}"
+        state: absent
+      changed_when: false
+      when:
+        - _ls_apt_keyring_stat.stat.exists
+        - not ansible_check_mode
+
+    # A missing keyring is downloaded once; an existing matching keyring is left
+    # untouched. Rotation requires the explicit failure above, not force: true.
     - name: Repository | Download Elastic GPG key
       ansible.builtin.get_url:
         url: "{{ logstash_repo_gpgkey }}"
@@ -61,7 +170,9 @@
       until: _ls_apt_key is not failed
       retries: "{{ logstash_task_retries }}"
       delay: "{{ logstash_task_delay }}"
-      when: logstash_repo_gpgcheck | bool
+      when:
+        - logstash_repo_gpgcheck | bool
+        - not _ls_apt_keyring_stat.stat.exists
 
     - name: Repository | Configure Elastic apt source
       ansible.builtin.copy:
@@ -74,7 +185,7 @@
           URIs: {{ logstash_repo_baseurl }}
           Suites: stable
           Components: main
-          {{ ('Signed-By: ' ~ _ls_apt_keyring) if logstash_repo_gpgcheck | bool else 'Trusted: yes' }}
+          Signed-By: {{ _ls_apt_keyring }}
       register: _ls_apt_source_file
 
     - name: Repository | Update the apt package index

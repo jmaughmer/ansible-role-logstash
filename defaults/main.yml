@@ -35,6 +35,7 @@ logstash_repo_source: elastic
 logstash_repo_baseurl: >-
   https://artifacts.elastic.co/packages/{{ _ls_major_version }}.x/{{ 'apt' if ansible_facts['os_family'] == 'Debian' else 'yum' }}
 logstash_repo_gpgkey: "https://artifacts.elastic.co/GPG-KEY-elasticsearch"
+# Must remain true for the shared Elastic apt source; Trusted: yes is unsupported.
 logstash_repo_gpgcheck: true
 
 # --- logstash_repo_source: satellite ---
