@@ -56,8 +56,10 @@ _ls_pipeline_item_keys: >-
 # the free-form settings mappings. Keep these lists in one place for preflight.
 _ls_reserved_logstash_settings: >-
   {{ ['node.name', 'path.data', 'path.logs', 'log.level', 'api.enabled',
-      'api.http.host', 'api.http.port', 'api.auth.type', 'api.auth.basic.username',
-      'api.auth.basic.password', 'config.reload.automatic', 'config.reload.interval',
+      'api.http.host', 'api.http.port', 'api.http.ssl.enabled',
+      'api.http.ssl.certificate', 'api.http.ssl.key', 'api.auth.type',
+      'api.auth.basic.username', 'api.auth.basic.password',
+      'config.reload.automatic', 'config.reload.interval',
       'pipeline.buffer.type', 'pipeline.id', 'path.config', 'keystore.file']
      + (_ls_pipeline_setting_map.values() | list) + (_ls_queue_setting_map.values() | list)
      + (_ls_dlq_setting_map.values() | list) | unique | list }}
