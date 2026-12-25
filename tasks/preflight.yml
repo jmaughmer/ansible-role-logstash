@@ -259,6 +259,19 @@
   when: ansible_facts['fips'] | default(false) | bool
   no_log: "{{ logstash_no_log }}"
 
+- name: Preflight | Verify keystore entry names are unambiguous
+  ansible.builtin.assert:
+    that:
+      - logstash_keystore_entries.keys() | reject('match', '^[A-Za-z0-9_.-]+$') | list | length == 0
+      - logstash_keystore_entries.keys() | map('lower') | list | unique | length == logstash_keystore_entries.keys() | length
+      - not _ls_api_auth or (logstash_keystore_entries.keys() | map('lower') | intersect(['logstash_api_password']) | length == 0)
+    fail_msg: >-
+      Keystore entry names must contain only letters, digits, underscore, dot or dash, and must
+      be unique case-insensitively. The API password entry LOGSTASH_API_PASSWORD is managed by
+      the role and cannot be repeated with different casing.
+    quiet: true
+  no_log: "{{ logstash_no_log }}"
+
 - name: Preflight | Verify secrets and environment are safe for the systemd environment file
   ansible.builtin.assert:
     that:

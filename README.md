@@ -271,7 +271,7 @@ logstash_keystore_entries:
   ES_LOGSTASH_PASSWORD: "{{ vault_logstash_es_password }}"            # use as ${ES_LOGSTASH_PASSWORD}
 ```
 
-- **Detecting changes.** `logstash-keystore` can't display stored values. The role instead keeps a salted SHA-256 of each managed value in `/etc/logstash/.ansible-keystore-state.json` (root-only, mode `0600`), and replaces an entry only when its value changes.
+- **Detecting changes.** `logstash-keystore` can't display stored values. The role instead keeps a salted SHA-256 of each managed value in `/etc/logstash/.ansible-keystore-state.json` (root-only, mode `0600`), and replaces an entry only when its value changes. Entry names retain their exact casing; names that differ only by case are rejected as ambiguous.
 - **Password.** The keystore password is written to `/etc/sysconfig/logstash` (`/etc/default/logstash` on Ubuntu) as `LOGSTASH_KEYSTORE_PASS`. Set it before the keystore is first created; changing the password of an existing keystore isn't automated.
 - **API password.** Setting `logstash_api_auth_basic_username` enables basic auth on the Logstash API. The password is stored in the keystore as `LOGSTASH_API_PASSWORD`.
 
