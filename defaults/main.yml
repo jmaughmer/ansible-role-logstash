@@ -201,6 +201,9 @@ logstash_pipeline_validate_heap: 1g
 # (/etc/default/logstash on Ubuntu) as
 # LOGSTASH_KEYSTORE_PASS. Set it before the keystore is first created.
 logstash_keystore_password: ""
+# Explicitly allow Logstash's "continue without password protection" prompt.
+# The default is false: creation without a password is refused.
+logstash_keystore_allow_unprotected: false
 # Secrets referenced from pipelines as ${NAME}: { ES_LOGSTASH_PASSWORD: "..." }
 logstash_keystore_entries: {}
 # Remove keystore entries that are not listed above.
