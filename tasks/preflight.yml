@@ -91,11 +91,23 @@
       - logstash_pipeline_defaults.keys() | difference(_ls_pipeline_setting_map.keys()) | length == 0
       - logstash_queue.keys() | difference(_ls_queue_setting_map.keys()) | length == 0
       - logstash_dead_letter_queue.keys() | difference(_ls_dlq_setting_map.keys()) | length == 0
+      - logstash_settings_extra is mapping
       - (logstash_queue.type | default('memory')) in ['memory', 'persisted']
     fail_msg: >-
       Unknown key in logstash_pipeline_defaults ({{ _ls_pipeline_setting_map.keys() | list }}),
       logstash_queue ({{ _ls_queue_setting_map.keys() | list }}) or logstash_dead_letter_queue
-      ({{ _ls_dlq_setting_map.keys() | list }}), or invalid queue type.
+      ({{ _ls_dlq_setting_map.keys() | list }}), or invalid queue type. logstash_settings_extra
+      and pipeline settings must be mappings.
+    quiet: true
+
+- name: Preflight | Verify extra global settings do not duplicate rendered keys
+  ansible.builtin.assert:
+    that:
+      - logstash_settings_extra.keys() | map('string') | intersect(_ls_reserved_logstash_settings) | length == 0
+    fail_msg: >-
+      logstash_settings_extra contains keys already rendered by the role:
+      {{ logstash_settings_extra.keys() | map('string') | intersect(_ls_reserved_logstash_settings) | list | join(', ') }}.
+      Use the dedicated setting instead of repeating it here.
     quiet: true
 
 - name: Preflight | Verify pipeline definitions
@@ -111,13 +123,14 @@
       - item.path_config is not defined or (item.path_config is string and (item.path_config | length) > 0)
       - (item.queue | default({})).keys() | difference(_ls_queue_setting_map.keys()) | length == 0
       - (item.dead_letter_queue | default({})).keys() | difference(_ls_dlq_setting_map.keys()) | length == 0
+      - item.settings is not defined or item.settings is mapping
       - ((item.queue | default({})).type | default('memory')) in ['memory', 'persisted']
       - item.templates is not defined or (item.templates is sequence and item.templates is not string)
     fail_msg: >-
       Invalid pipeline '{{ item.id | default('?') }}'. Allowed keys: {{ _ls_pipeline_item_keys | join(', ') }}.
       A present pipeline needs config and/or templates, or path_config (not both); queue keys:
       {{ _ls_queue_setting_map.keys() | list | join(', ') }}; dead_letter_queue keys:
-      {{ _ls_dlq_setting_map.keys() | list | join(', ') }}.
+      {{ _ls_dlq_setting_map.keys() | list | join(', ') }}; settings must be a mapping.
     quiet: true
   loop: "{{ logstash_pipelines }}"
   loop_control:
@@ -144,6 +157,19 @@
       path_config values must also be unique, and a path_config must not collide
       with a managed pipeline file.
     quiet: true
+
+- name: Preflight | Verify pipeline settings do not duplicate rendered keys
+  ansible.builtin.assert:
+    that:
+      - (item.settings | default({})).keys() | map('string') | intersect(_ls_reserved_pipeline_settings) | length == 0
+    fail_msg: >-
+      Pipeline '{{ item.id }}' settings contains keys already rendered by the role:
+      {{ (item.settings | default({})).keys() | map('string') | intersect(_ls_reserved_pipeline_settings) | list | join(', ') }}.
+      Use the dedicated pipeline, queue, or dead_letter_queue setting instead.
+    quiet: true
+  loop: "{{ _ls_pipelines_present }}"
+  loop_control:
+    label: "{{ item.id }}"
 
 - name: Preflight | Keep external pipelines outside the purge directory
   ansible.builtin.assert:

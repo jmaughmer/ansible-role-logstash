@@ -52,6 +52,20 @@ _ls_pipeline_item_keys: >-
   {{ ['id', 'state', 'config', 'templates', 'path_config', 'queue', 'dead_letter_queue', 'settings']
      + (_ls_pipeline_setting_map.keys() | list) }}
 
+# Keys emitted by the role's own templates must not also be supplied through
+# the free-form settings mappings. Keep these lists in one place for preflight.
+_ls_reserved_logstash_settings: >-
+  {{ ['node.name', 'path.data', 'path.logs', 'log.level', 'api.enabled',
+      'api.http.host', 'api.http.port', 'api.auth.type', 'api.auth.basic.username',
+      'api.auth.basic.password', 'config.reload.automatic', 'config.reload.interval',
+      'pipeline.buffer.type', 'pipeline.id', 'path.config', 'keystore.file']
+     + (_ls_pipeline_setting_map.values() | list) + (_ls_queue_setting_map.values() | list)
+     + (_ls_dlq_setting_map.values() | list) | unique | list }}
+_ls_reserved_pipeline_settings: >-
+  {{ ['pipeline.id', 'path.config', 'pipeline.buffer.type']
+     + (_ls_pipeline_setting_map.values() | list) + (_ls_queue_setting_map.values() | list)
+     + (_ls_dlq_setting_map.values() | list) | unique | list }}
+
 # `state` is optional, so test for it before comparing (missing attributes are
 # strictly undefined in equalto).
 _ls_pipelines_absent: >-
