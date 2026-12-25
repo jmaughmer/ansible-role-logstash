@@ -302,7 +302,7 @@ ssl_certificates:
 - `<name>.key`, the key as supplied
 - `<name>.pkcs8.key`, an unencrypted PKCS#8 copy for inputs such as `beats`, which require that format
 
-`logstash_ssl_ca_certificate` is written to `ca.crt`, for example for the Elasticsearch output. The role checks that each key matches its certificate.
+`logstash_ssl_ca_certificate` is written to `ca.crt`, for example for the Elasticsearch output. The role checks that each key matches its certificate. On FIPS hosts, preflight reads both inline and `key.path` private keys (without logging them) and rejects traditional encrypted PEM keys; unreadable key paths fail before certificate installation.
 
 ### Certificates issued by ansible-role-elastic-tls
 

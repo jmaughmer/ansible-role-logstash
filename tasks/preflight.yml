@@ -283,13 +283,46 @@
   when: _ls_fapolicyd_manage | bool
 
 # The traditional encrypted PEM format derives its key with MD5, which a host
-# running in FIPS mode cannot use.
+# running in FIPS mode cannot use. Include keys supplied by path as well as
+# inline content, without ever logging private key material.
+- name: Preflight | Read file-based private keys for FIPS validation
+  ansible.builtin.slurp:
+    src: "{{ item.key.path }}"
+  loop: "{{ _ls_ssl_entries | selectattr('key.path', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.key.path }}"
+  register: _ls_ssl_key_files
+  failed_when: false
+  no_log: true
+  when: ansible_facts['fips'] | default(false) | bool
+
+- name: Preflight | Verify file-based private keys are readable in FIPS mode
+  ansible.builtin.assert:
+    that:
+      - _ls_ssl_key_file.content is defined
+    fail_msg: "Cannot read private key {{ _ls_ssl_key_file.item.key.path }} for FIPS validation."
+    quiet: true
+  loop: "{{ _ls_ssl_key_files.results | default([]) }}"
+  loop_control:
+    loop_var: _ls_ssl_key_file
+    label: "{{ _ls_ssl_key_file.item.key.path }}"
+  no_log: true
+  when: ansible_facts['fips'] | default(false) | bool
+
+- name: Preflight | Collect private key contents for FIPS validation
+  ansible.builtin.set_fact:
+    _ls_ssl_private_key_contents: >-
+      {{ (_ls_ssl_entries | selectattr('key.content', 'defined') | map(attribute='key.content') | list)
+         + (_ls_ssl_key_files.results | default([]) | selectattr('content', 'defined')
+            | map(attribute='content') | map('b64decode') | list) }}
+  no_log: true
+  when: ansible_facts['fips'] | default(false) | bool
+
 - name: Preflight | Verify private keys can be read in FIPS mode
   ansible.builtin.assert:
     that:
       - >-
-        _ls_ssl_entries | selectattr('key.content', 'defined') | map(attribute='key.content')
-        | select('search', 'Proc-Type: 4,ENCRYPTED') | list | length == 0
+        _ls_ssl_private_key_contents | select('search', 'Proc-Type: 4,ENCRYPTED') | list | length == 0
     fail_msg: >-
       A private key in logstash_ssl_certificate_names is in the traditional encrypted PEM format
       (Proc-Type: 4,ENCRYPTED), whose key derivation uses MD5, and this host runs in FIPS mode.
