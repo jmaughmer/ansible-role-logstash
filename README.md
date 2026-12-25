@@ -109,6 +109,7 @@ logstash_satellite_gpgkey: ""                # extra key to import (URL or path 
 ```
 
 **What the role does in `satellite` mode:**
+- **Overrides are role-owned and reconciled.** `/etc/logstash/.ansible-satellite-overrides.json` records the key names managed by Logstash for each repository. Keys omitted from `logstash_satellite_repo_overrides` are removed only when previously owned by this role; unchanged values are skipped, and a different value for a key not owned by Logstash fails instead of being overwritten. Other roles' keys are preserved. Roles sharing a repository must agree on values for common keys.
 - **No repository file.** subscription-manager owns `redhat.repo`. The role reads it on the host, without contacting Satellite, and passes the repository to dnf with `enablerepo`. Installs and upgrades work whether the repository is enabled or disabled.
 - **Checks that `subscription-manager` is installed**, and fails with a clear message if it isn't.
 - **Checks the repository exists before removing the old source.** If it doesn't, the role runs `subscription-manager refresh` once (`logstash_satellite_refresh`), then fails with the related repository IDs it can see. Only after that check does it back up and remove its own Elastic repository file, restoring the backup if removal fails, so packages don't come from two sources.

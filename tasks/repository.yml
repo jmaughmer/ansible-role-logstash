@@ -346,6 +346,124 @@
         - logstash_satellite_repo_state != 'unmanaged'
         - _ls_sat_repo.enabled != (logstash_satellite_repo_state == 'enabled')
 
+    # Overrides are owned per role and repository. Keep only key names in a
+    # root-only manifest so stale keys can be removed without touching other
+    # roles' keys or recording potentially sensitive override values.
+    - name: Repository | Initialize Satellite override reconciliation facts
+      ansible.builtin.set_fact:
+        _ls_sat_override_state: {}
+        _ls_sat_previous_override_keys: []
+        _ls_sat_stale_override_keys: []
+
+    - name: Repository | Inspect role Satellite override state
+      ansible.builtin.stat:
+        path: "{{ logstash_conf_dir }}/.ansible-satellite-overrides.json"
+      register: _ls_sat_override_state_file_stat
+      when: logstash_satellite_repo_state != 'unmanaged'
+
+    - name: Repository | Read role Satellite override state
+      ansible.builtin.slurp:
+        src: "{{ logstash_conf_dir }}/.ansible-satellite-overrides.json"
+      register: _ls_sat_override_state_raw
+      failed_when: false
+      check_mode: false
+      no_log: true
+      when: logstash_satellite_repo_state != 'unmanaged'
+
+    - name: Repository | Initialize role Satellite override state
+      ansible.builtin.set_fact:
+        _ls_sat_override_state_parsed: {}
+      when: logstash_satellite_repo_state != 'unmanaged'
+
+    - name: Repository | Parse role Satellite override state
+      ansible.builtin.set_fact:
+        _ls_sat_override_state_parsed: "{{ _ls_sat_override_state_raw.content | b64decode | from_json }}"
+      when:
+        - logstash_satellite_repo_state != 'unmanaged'
+        - _ls_sat_override_state_raw.content is defined
+        - (_ls_sat_override_state_raw.content | b64decode | trim | length) > 0
+      register: _ls_sat_override_state_parse
+      ignore_errors: true
+      no_log: true
+
+    - name: Repository | Refuse invalid role Satellite override state
+      ansible.builtin.assert:
+        that:
+          - not _ls_sat_override_state_file_stat.stat.exists or (
+              _ls_sat_override_state_raw.content is defined
+              and (_ls_sat_override_state_raw.content | b64decode | trim | length) > 0
+              and not (_ls_sat_override_state_parse.failed | default(false) | bool)
+              and _ls_sat_override_state_parsed is mapping)
+        fail_msg: >-
+          The role Satellite override state is empty, unreadable, or malformed.
+          Refusing to remove or add overrides; move the state file aside after
+          reviewing it so ownership can be rebuilt safely.
+      no_log: false
+      when: logstash_satellite_repo_state != 'unmanaged'
+
+    - name: Repository | Load role Satellite override state
+      ansible.builtin.set_fact:
+        _ls_sat_override_state: "{{ _ls_sat_override_state_parsed | default({}) }}"
+      no_log: true
+      when: logstash_satellite_repo_state != 'unmanaged'
+
+    - name: Repository | Validate role Satellite override ownership
+      ansible.builtin.assert:
+        that:
+          - _ls_sat_override_state.get(logstash_satellite_repo_id, []) is sequence
+          - _ls_sat_override_state.get(logstash_satellite_repo_id, []) is not string
+        fail_msg: >-
+          The ownership entry for repository {{ logstash_satellite_repo_id }} must be a list
+          of key names. Refusing to reconcile an invalid entry.
+      no_log: false
+      when: logstash_satellite_repo_state != 'unmanaged'
+
+    - name: Repository | Compute stale role-owned Satellite overrides
+      ansible.builtin.set_fact:
+        _ls_sat_previous_override_keys: "{{ _ls_sat_override_state.get(logstash_satellite_repo_id, []) }}"
+        _ls_sat_stale_override_keys: >-
+          {{ _ls_sat_override_state.get(logstash_satellite_repo_id, [])
+             | difference(logstash_satellite_repo_overrides.keys() | list) }}
+      no_log: true
+      when: logstash_satellite_repo_state != 'unmanaged'
+
+    - name: Repository | Remove stale role-owned Satellite overrides
+      ansible.builtin.command:
+        argv:
+          - subscription-manager
+          - repo-override
+          - "--repo={{ logstash_satellite_repo_id }}"
+          - "--remove={{ item }}"
+      loop: "{{ _ls_sat_stale_override_keys }}"
+      loop_control:
+        label: "{{ item }}"
+      register: _ls_sat_override_removals
+      until: _ls_sat_override_removals is not failed
+      retries: "{{ logstash_task_retries }}"
+      delay: "{{ logstash_task_delay }}"
+      changed_when: true
+      when: logstash_satellite_repo_state != 'unmanaged'
+
+    - name: Repository | Refuse to overwrite an unowned Satellite override
+      ansible.builtin.assert:
+        that:
+          - >-
+            (item.key in _ls_sat_previous_override_keys)
+            or ((item.key | lower) in (_ls_sat_previous_override_keys | map('lower') | list))
+            or (_ls_sat_current_value | length) == 0
+            or _ls_sat_current_value == (item.value | string)
+        fail_msg: >-
+          Satellite override {{ item.key }} already has a different value and is not
+          owned by Logstash. Refusing to overwrite it; coordinate the desired value
+          with the other role sharing this repository.
+      no_log: false
+      loop: "{{ logstash_satellite_repo_overrides | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      vars:
+        _ls_sat_current_value: "{{ _ls_sat_repo.options[item.key | lower] | default('', true) | string }}"
+      when: logstash_satellite_repo_state != 'unmanaged'
+
     - name: Repository | Apply Satellite content overrides
       ansible.builtin.command:
         argv:
@@ -361,7 +479,31 @@
       retries: "{{ logstash_task_retries }}"
       delay: "{{ logstash_task_delay }}"
       changed_when: true
-      when: (_ls_sat_repo.options[item.key | lower] | default('') | string) != (item.value | string)
+      when:
+        - logstash_satellite_repo_state != 'unmanaged'
+        - (_ls_sat_repo.options[item.key | lower] | default('', true) | string) != (item.value | string)
+
+    - name: Repository | Create the role Satellite override state directory
+      ansible.builtin.file:
+        path: "{{ logstash_conf_dir }}"
+        state: directory
+      when:
+        - logstash_satellite_repo_state != 'unmanaged'
+        - not ansible_check_mode
+        - (_ls_sat_override_state | length) > 0 or (logstash_satellite_repo_overrides | length) > 0
+
+    - name: Repository | Record role-owned Satellite override keys
+      ansible.builtin.copy:
+        dest: "{{ logstash_conf_dir }}/.ansible-satellite-overrides.json"
+        content: "{{ _ls_sat_override_state | combine({logstash_satellite_repo_id: logstash_satellite_repo_overrides.keys() | list}) | to_nice_json }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when:
+        - logstash_satellite_repo_state != 'unmanaged'
+        - not ansible_check_mode
+        - (_ls_sat_override_state | length) > 0 or (logstash_satellite_repo_overrides | length) > 0
 
     - name: Repository | Import GPG key for the Satellite repository
       ansible.builtin.rpm_key:
