@@ -175,7 +175,7 @@
   ansible.builtin.assert:
     that:
       - item.path_config is not defined or item.path_config is not search('(^|/)\\.\\.(/|$)')
-      - item.path_config is not defined or not (item.path_config is match('^' ~ (logstash_pipeline_dir | regex_escape) ~ '(/|$)'))
+      - item.path_config is not defined or not ((item.path_config | string | normpath) is match('^' ~ (_ls_pipeline_dir_normalized | regex_escape) ~ '(/|$)'))
     fail_msg: >-
       External path_config for pipeline '{{ item.id }}' must not contain parent-directory
       traversal or point inside logstash_pipeline_dir ({{ logstash_pipeline_dir }}), which

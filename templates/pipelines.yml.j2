@@ -3,7 +3,7 @@
 {% for p in _ls_pipelines_present %}
 
 - pipeline.id: {{ p.id | string | to_json }}
-  path.config: {{ (p.path_config | default(logstash_pipeline_dir ~ '/' ~ p.id ~ '.conf')) | to_json }}
+  path.config: {{ (p.path_config | default(_ls_pipeline_dir_normalized ~ '/' ~ p.id ~ '.conf') | string | normpath) | to_json }}
 {% for key, setting in _ls_pipeline_setting_map | dictsort %}
 {% if p[key] is defined %}
   {{ setting }}: {{ p[key] | to_json }}

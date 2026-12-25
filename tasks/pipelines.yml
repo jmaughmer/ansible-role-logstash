@@ -30,7 +30,7 @@
 - name: Pipelines | Validate and write pipeline definitions
   ansible.builtin.template:
     src: pipeline.conf.j2
-    dest: "{{ logstash_pipeline_dir }}/{{ _ls_pipeline.id }}.conf"
+    dest: "{{ (_ls_pipeline_dir_normalized ~ '/' ~ _ls_pipeline.id ~ '.conf') | normpath }}"
     owner: root
     group: logstash
     mode: "0640"
@@ -138,13 +138,8 @@
     state: absent
   vars:
     _ls_found_paths: "{{ _ls_pipeline_found.files | map(attribute='path') | list }}"
-    _ls_keep_paths: >-
-      {{ (_ls_pipelines_present | rejectattr('path_config', 'defined') | map(attribute='id')
-          | map('regex_replace', '^', logstash_pipeline_dir ~ '/') | map('regex_replace', '$', '.conf') | list)
-         + _ls_pipeline_external_paths }}
-    _ls_absent_paths: >-
-      {{ _ls_pipelines_absent | map(attribute='id')
-         | map('regex_replace', '^', logstash_pipeline_dir ~ '/') | map('regex_replace', '$', '.conf') | list }}
+    _ls_keep_paths: "{{ _ls_pipeline_paths + _ls_pipeline_external_paths }}"
+    _ls_absent_paths: "{{ _ls_pipeline_absent_paths }}"
   loop: >-
     {{ (_ls_found_paths | difference(_ls_keep_paths)) if logstash_pipelines_purge | bool
        else (_ls_found_paths | intersect(_ls_absent_paths)) }}
