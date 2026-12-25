@@ -203,6 +203,7 @@ logstash_pipelines:
 - **Validation.** When `logstash_pipeline_validate` is true, a changed file is first checked by `logstash --config.test_and_exit`.
   - The check runs as the `logstash` user with a throwaway settings and data directory, so the running instance isn't affected.
   - It has access to the keystore and `logstash_environment`, so `${VAR}` references resolve.
+  - The throwaway `logstash.yml` and single-entry `pipelines.yml` include the effective global and per-pipeline workers, queue/DLQ, ECS, buffer, and custom settings used at runtime.
   - An invalid pipeline fails the task and is never written.
   - Each changed pipeline costs one short JVM start.
 - **Removal.** `.conf` files in `logstash_pipeline_dir` that aren't listed are removed when `logstash_pipelines_purge` is true. External `path_config` targets are kept, and preflight rejects external paths inside that role-owned directory or containing parent-directory traversal; manage and validate those external files outside the role instead.

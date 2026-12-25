@@ -33,7 +33,73 @@
     group: logstash
     mode: "0640"
     validate: "{{ (_ls_validate_script ~ ' %s') if logstash_pipeline_validate | bool else omit }}"
-  environment: "{{ _ls_keystore_env | combine(logstash_environment) }}"
+  vars:
+    # Render the same global and per-pipeline values used by the runtime
+    # templates. The helper writes these as throwaway logstash.yml and
+    # pipelines.yml files, rather than validating with only global ECS mode.
+    _ls_validate_global: >-
+      {%- set ns = namespace(map={}) -%}
+      {%- for key, setting in _ls_pipeline_setting_map | dictsort -%}
+      {%-   if logstash_pipeline_defaults[key] is defined -%}
+      {%-     set ns.map = ns.map | combine({setting: logstash_pipeline_defaults[key]}) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- if logstash_pipeline_buffer_type | length > 0 -%}
+      {%-   set ns.map = ns.map | combine({'pipeline.buffer.type': logstash_pipeline_buffer_type}) -%}
+      {%- endif -%}
+      {%- for key, value in logstash_queue | dictsort -%}
+      {%-   set ns.map = ns.map | combine({_ls_queue_setting_map[key]: value}) -%}
+      {%- endfor -%}
+      {%- for key, value in logstash_dead_letter_queue | dictsort -%}
+      {%-   set ns.map = ns.map | combine({_ls_dlq_setting_map[key]: value}) -%}
+      {%- endfor -%}
+      {%- set ns.map = ns.map | combine(logstash_settings_extra) -%}
+      {%- set ns.map = ns.map | combine({'keystore.file': _ls_keystore_path}) -%}
+      {{ ns.map }}
+    _ls_validate_pipeline: >-
+      {%- set ns = namespace(map={}) -%}
+      {%- for key, setting in _ls_pipeline_setting_map | dictsort -%}
+      {%-   if logstash_pipeline_defaults[key] is defined -%}
+      {%-     set ns.map = ns.map | combine({setting: logstash_pipeline_defaults[key]}) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- if logstash_pipeline_buffer_type | length > 0 -%}
+      {%-   set ns.map = ns.map | combine({'pipeline.buffer.type': logstash_pipeline_buffer_type}) -%}
+      {%- endif -%}
+      {%- for key, value in logstash_queue | dictsort -%}
+      {%-   set ns.map = ns.map | combine({_ls_queue_setting_map[key]: value}) -%}
+      {%- endfor -%}
+      {%- for key, value in logstash_dead_letter_queue | dictsort -%}
+      {%-   set ns.map = ns.map | combine({_ls_dlq_setting_map[key]: value}) -%}
+      {%- endfor -%}
+      {%- set pipeline_keys = (_ls_pipeline_setting_map.values() | list)
+          + (_ls_queue_setting_map.values() | list) + (_ls_dlq_setting_map.values() | list)
+          + ['pipeline.buffer.type'] -%}
+      {%- for key, value in logstash_settings_extra | dictsort -%}
+      {%-   if key in pipeline_keys -%}
+      {%-     set ns.map = ns.map | combine({key: value}) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- for key, setting in _ls_pipeline_setting_map | dictsort -%}
+      {%-   if _ls_pipeline[key] is defined -%}
+      {%-     set ns.map = ns.map | combine({setting: _ls_pipeline[key]}) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- for key, value in (_ls_pipeline.queue | default({})) | dictsort -%}
+      {%-   set ns.map = ns.map | combine({_ls_queue_setting_map[key]: value}) -%}
+      {%- endfor -%}
+      {%- for key, value in (_ls_pipeline.dead_letter_queue | default({})) | dictsort -%}
+      {%-   set ns.map = ns.map | combine({_ls_dlq_setting_map[key]: value}) -%}
+      {%- endfor -%}
+      {%- for key, value in (_ls_pipeline.settings | default({})) | dictsort -%}
+      {%-   set ns.map = ns.map | combine({key: value}) -%}
+      {%- endfor -%}
+      {%- set ns.map = ns.map | combine({'pipeline.id': _ls_pipeline.id | string}) -%}
+      {{ ns.map }}
+  environment: >-
+    {{ _ls_keystore_env | combine(logstash_environment)
+       | combine({'LS_VALIDATE_SETTINGS': _ls_validate_global | to_json} if logstash_pipeline_validate | bool else {})
+       | combine({'LS_VALIDATE_PIPELINE': _ls_validate_pipeline | to_json} if logstash_pipeline_validate | bool else {}) }}
   loop: "{{ _ls_pipelines_present | rejectattr('path_config', 'defined') | list }}"
   loop_control:
     loop_var: _ls_pipeline
@@ -44,7 +110,9 @@
   # itself only uses ${NAME} keystore references, so its diff is safe to show:
   # mask only in the case where the environment actually holds the password.
   # The loop label keeps per-pipeline progress either way.
-  no_log: "{{ logstash_no_log and ((logstash_keystore_password | length) > 0 or (logstash_environment | length) > 0) }}"
+  # Validation settings can contain inline credentials as well as the existing
+  # keystore/environment values, so keep this task's output masked.
+  no_log: "{{ logstash_no_log or (logstash_pipeline_validate | bool) or ((logstash_keystore_password | length) > 0 or (logstash_environment | length) > 0) }}"
 
 - name: Pipelines | Render pipelines.yml
   ansible.builtin.template:

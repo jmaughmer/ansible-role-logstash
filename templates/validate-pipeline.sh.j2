@@ -14,12 +14,39 @@ trap 'rm -rf "$work_dir"' EXIT
 mkdir "$work_dir/settings" "$work_dir/data" "$work_dir/logs" "$work_dir/tmp"
 cp "{{ logstash_conf_dir }}/jvm.options" "{{ logstash_conf_dir }}/log4j2.properties" "$work_dir/settings/"
 cp "$config_file" "$work_dir/pipeline.conf"
-cat > "$work_dir/settings/logstash.yml" <<'EOF'
+pipeline_args=(--path.config "$work_dir/pipeline.conf")
+if [ -n "${LS_VALIDATE_SETTINGS:-}" ]; then
+  {{ _ls_python | quote }} - "$work_dir/settings/logstash.yml" "$LS_VALIDATE_SETTINGS" <<'PY'
+import json, sys
+path, raw = sys.argv[1], sys.argv[2]
+settings = json.loads(raw)
+with open(path, "w") as f:
+    for key, value in settings.items():
+        f.write(json.dumps(str(key)) + ": " + json.dumps(value) + "\n")
+PY
+else
+  cat > "$work_dir/settings/logstash.yml" <<'EOF'
 keystore.file: {{ _ls_keystore_path | to_json }}
 {% if logstash_pipeline_defaults.ecs_compatibility is defined %}
 pipeline.ecs_compatibility: {{ logstash_pipeline_defaults.ecs_compatibility | to_json }}
 {% endif %}
 EOF
+fi
+if [ -n "${LS_VALIDATE_PIPELINE:-}" ]; then
+  {{ _ls_python | quote }} - "$work_dir/settings/pipelines.yml" "$work_dir/pipeline.conf" "$LS_VALIDATE_PIPELINE" <<'PY'
+import json, sys
+path, config_file, raw = sys.argv[1], sys.argv[2], sys.argv[3]
+pipeline = json.loads(raw)
+pipeline_id = pipeline.pop("pipeline.id")
+pipeline.pop("path.config", None)
+items = [("pipeline.id", pipeline_id), ("path.config", config_file)] + list(pipeline.items())
+with open(path, "w") as f:
+    for index, (key, value) in enumerate(items):
+        f.write(("- " if index == 0 else "  ") + json.dumps(str(key)) + ": " + json.dumps(value) + "\n")
+PY
+  # pipelines.yml now supplies the single effective pipeline and its settings.
+  pipeline_args=()
+fi
 chown -R logstash:logstash "$work_dir"
 
 # Small heap so validation does not compete with the running instance.
@@ -33,4 +60,4 @@ runuser -u logstash -- "{{ logstash_home }}/bin/logstash" \
   --path.logs "$work_dir/logs" \
   --log.level error \
   --config.test_and_exit \
-  --path.config "$work_dir/pipeline.conf"
+  "${pipeline_args[@]}"
