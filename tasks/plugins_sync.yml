@@ -7,6 +7,23 @@
 # Output:
 #   _ls_plugins_changed
 
+# facts.yml publishes the complete target configuration as a non-cacheable
+# fact. Copy it onto the executing host before using any delegated value; this
+# is important when restart_batch.yml runs this file once per upgraded host.
+- name: "Plugins | Load target plugin configuration for {{ _ls_plugin_host }}"
+  ansible.builtin.set_fact:
+    cacheable: false
+    _ls_plugin_home: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.home }}"
+    _ls_plugin_env: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.env }}"
+    _ls_plugin_install_env: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.install_env }}"
+    _ls_plugins_update: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.plugins_update }}"
+    _ls_plugin_download_async_timeout: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.download_async_timeout }}"
+    _ls_plugin_download_async_poll: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.download_async_poll }}"
+    _ls_plugin_task_retries: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.task_retries }}"
+    _ls_plugin_task_delay: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.task_delay }}"
+    _ls_plugin_no_log: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.no_log }}"
+  no_log: "{{ _ls_plugin_no_log | default(logstash_no_log) and (hostvars[_ls_plugin_host]._ls_plugin_config.install_env | length > 0) }}"
+
 # logstash-plugin restores the Gemfile when it fails with an error, but not
 # when the JVM dies (out of memory, killed), and then every later
 # logstash-plugin command fails because the Gemfile and its lock file
@@ -14,7 +31,7 @@
 - name: "Plugins | Set the Gemfile guard for {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:
     _ls_plugin_gemfile_guard: >-
-      home={{ logstash_home | quote }};
+      home={{ _ls_plugin_home | quote }};
       cp -p "$home/Gemfile" "$home/Gemfile.ansible-backup" &&
       cp -p "$home/Gemfile.lock" "$home/Gemfile.lock.ansible-backup" || exit;
       restore() { rc=$?;
@@ -26,7 +43,7 @@
 - name: "Plugins | List installed plugins on {{ _ls_plugin_host }}"
   ansible.builtin.command:
     argv:
-      - "{{ logstash_home }}/bin/logstash-plugin"
+      - "{{ _ls_plugin_home }}/bin/logstash-plugin"
       - list
       - --verbose
   environment: "{{ _ls_plugin_env }}"
@@ -35,7 +52,7 @@
   changed_when: false
   check_mode: false
   # The environment may carry proxy credentials from logstash_plugin_install_env.
-  no_log: "{{ logstash_no_log and (logstash_plugin_install_env | length > 0) }}"
+  no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
 
 # Plugin items are either a name string or a dict (name, version, source, state).
 - name: "Plugins | Work out plugin changes for {{ _ls_plugin_host }}"
@@ -70,14 +87,14 @@
 - name: "Plugins | Remove plugins on {{ _ls_plugin_host }}"
   ansible.builtin.command:
     argv:
-      - "{{ logstash_home }}/bin/logstash-plugin"
+      - "{{ _ls_plugin_home }}/bin/logstash-plugin"
       - remove
       - "{{ item }}"
   loop: "{{ _ls_plugin_remove }}"
   environment: "{{ _ls_plugin_env }}"
   delegate_to: "{{ _ls_plugin_host }}"
   register: _ls_plugin_removed
-  no_log: "{{ logstash_no_log and (logstash_plugin_install_env | length > 0) }}"
+  no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
 
 # Runs as an async job (downloads survive a dropped SSH session) and is retried.
 # The wrapper skips plugins that are already present, so a retry after an
@@ -87,7 +104,7 @@
   ansible.builtin.command:
     argv: >-
       {{ ['/bin/bash', '-c', _ls_plugin_install_script, 'logstash-plugin-install',
-          logstash_home ~ '/bin/logstash-plugin', item.name if item is mapping else item]
+          _ls_plugin_home ~ '/bin/logstash-plugin', item.name if item is mapping else item]
          + ((['--version', item.version | string] if item.version is defined and item.source is not defined else [])
             if item is mapping else [])
          + [(item.source | default(item.name)) if item is mapping else item] }}
@@ -107,14 +124,14 @@
   when: (item.name if item is mapping else item) not in (_ls_plugin_installed | difference(_ls_plugin_remove))
   environment: "{{ _ls_plugin_env }}"
   delegate_to: "{{ _ls_plugin_host }}"
-  async: "{{ 0 if ansible_check_mode else logstash_download_async_timeout }}"
-  poll: "{{ logstash_download_async_poll }}"
+  async: "{{ 0 if ansible_check_mode else _ls_plugin_download_async_timeout }}"
+  poll: "{{ _ls_plugin_download_async_poll }}"
   register: _ls_plugin_added
   until: _ls_plugin_added is not failed
-  retries: "{{ logstash_task_retries }}"
-  delay: "{{ logstash_task_delay }}"
+  retries: "{{ _ls_plugin_task_retries }}"
+  delay: "{{ _ls_plugin_task_delay }}"
   changed_when: true
-  no_log: "{{ logstash_no_log and (logstash_plugin_install_env | length > 0) }}"
+  no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
 
 - name: "Plugins | Select plugins to update on {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:
@@ -126,12 +143,12 @@
 
 - name: "Plugins | Update unpinned plugins on {{ _ls_plugin_host }}"
   when:
-    - (_ls_plugin_after_upgrade | bool) or (logstash_plugins_update | bool)
+    - (_ls_plugin_after_upgrade | bool) or (_ls_plugins_update | bool)
     - _ls_plugin_unpinned | length > 0
   block:
     - name: "Plugins | Read the plugin lock file on {{ _ls_plugin_host }}"
       ansible.builtin.stat:
-        path: "{{ logstash_home }}/Gemfile.lock"
+        path: "{{ _ls_plugin_home }}/Gemfile.lock"
       delegate_to: "{{ _ls_plugin_host }}"
       register: _ls_plugin_lock
 
@@ -143,8 +160,8 @@
       ansible.builtin.command:
         argv: >-
           {{ ['/bin/bash', '-c', _ls_plugin_update_script, 'logstash-plugin-update',
-              logstash_home ~ '/Gemfile.lock', _ls_plugin_lock.stat.checksum | default(''),
-              logstash_home ~ '/bin/logstash-plugin', 'update'] + _ls_plugin_unpinned }}
+              _ls_plugin_home ~ '/Gemfile.lock', _ls_plugin_lock.stat.checksum | default(''),
+              _ls_plugin_home ~ '/bin/logstash-plugin', 'update'] + _ls_plugin_unpinned }}
       vars:
         _ls_plugin_update_script: |
           set -o pipefail
@@ -157,14 +174,14 @@
           fi
       environment: "{{ _ls_plugin_env }}"
       delegate_to: "{{ _ls_plugin_host }}"
-      async: "{{ 0 if ansible_check_mode else logstash_download_async_timeout }}"
-      poll: "{{ logstash_download_async_poll }}"
+      async: "{{ 0 if ansible_check_mode else _ls_plugin_download_async_timeout }}"
+      poll: "{{ _ls_plugin_download_async_poll }}"
       register: _ls_plugin_updated
       until: _ls_plugin_updated is not failed
-      retries: "{{ logstash_task_retries }}"
-      delay: "{{ logstash_task_delay }}"
+      retries: "{{ _ls_plugin_task_retries }}"
+      delay: "{{ _ls_plugin_task_delay }}"
       changed_when: "'ansible: installed plugin versions changed' in (_ls_plugin_updated.stdout | default(''))"
-      no_log: "{{ logstash_no_log and (logstash_plugin_install_env | length > 0) }}"
+      no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
 
 - name: "Plugins | Record plugin changes for {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:
