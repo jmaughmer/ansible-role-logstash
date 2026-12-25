@@ -10,6 +10,11 @@ log.level: {{ logstash_log_level | to_json }}
 api.enabled: {{ logstash_api_enabled | bool | to_json }}
 api.http.host: {{ logstash_api_http_host | to_json }}
 api.http.port: {{ logstash_api_http_port | to_json }}
+{% if logstash_api_enabled | bool and logstash_api_tls_enabled | bool %}
+api.http.ssl.enabled: true
+api.http.ssl.certificate: {{ logstash_api_tls_certificate | to_json }}
+api.http.ssl.key: {{ logstash_api_tls_key | to_json }}
+{% endif %}
 {% if _ls_api_auth | bool %}
 api.auth.type: basic
 api.auth.basic.username: {{ logstash_api_auth_basic_username | to_json }}

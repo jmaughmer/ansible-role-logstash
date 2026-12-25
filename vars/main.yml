@@ -187,9 +187,8 @@ _ls_fapolicyd_manage: >-
          and (_ls_fapolicyd_state.stdout | default('') | trim) == 'active') }}
 
 _ls_api_client_host: >-
-  {{ '127.0.0.1' if logstash_api_http_host in ['0.0.0.0', '127.0.0.1', 'localhost', '::', '::1']
-     else logstash_api_http_host }}
-_ls_api_auth: "{{ (logstash_api_auth_basic_username | length) > 0 }}"
+  {{ '127.0.0.1' if logstash_api_http_host == 'localhost' else logstash_api_http_host }}
+_ls_api_auth: "{{ (logstash_api_enabled | bool) and ((logstash_api_auth_basic_username | length) > 0) }}"
 
 _ls_keystore_env: >-
   {{ ({'LOGSTASH_KEYSTORE_PASS': logstash_keystore_password}

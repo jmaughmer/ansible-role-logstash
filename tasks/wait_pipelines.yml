@@ -31,6 +31,8 @@
     url_password: "{{ hostvars[_ls_wait_host].logstash_api_auth_basic_password if _ls_auth else omit }}"
     force_basic_auth: "{{ _ls_auth }}"
     timeout: "{{ logstash_api_timeout }}"
+    validate_certs: true
+    ca_path: "{{ hostvars[_ls_wait_host]._ls_api_ca_file | default(omit) }}"
   delegate_to: "{{ _ls_wait_host }}"
   register: _ls_wait_pipelines
   until:
@@ -66,6 +68,8 @@
     url_password: "{{ hostvars[_ls_wait_host].logstash_api_auth_basic_password if _ls_auth else omit }}"
     force_basic_auth: "{{ _ls_auth }}"
     timeout: "{{ logstash_api_timeout }}"
+    validate_certs: true
+    ca_path: "{{ hostvars[_ls_wait_host]._ls_api_ca_file | default(omit) }}"
   delegate_to: "{{ _ls_wait_host }}"
   register: _ls_wait_stats
   until:

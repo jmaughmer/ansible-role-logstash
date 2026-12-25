@@ -92,13 +92,20 @@ logstash_tmp_dir: "{{ logstash_path_data }}/tmp"
 logstash_node_name: "{{ inventory_hostname }}"
 logstash_log_level: info
 
-logstash_api_enabled: true
+# Disabled by default. Enabling the API requires loopback binding, basic auth,
+# TLS, and a CA file so role health checks can verify the endpoint.
+logstash_api_enabled: false
 logstash_api_http_host: 127.0.0.1
 logstash_api_http_port: 9600
-# Enables API basic auth when set. The password is stored in the keystore as
-# LOGSTASH_API_PASSWORD and referenced from logstash.yml.
+# Enables API basic auth when the API is enabled. The password is stored in the
+# keystore as LOGSTASH_API_PASSWORD and referenced from logstash.yml.
 logstash_api_auth_basic_username: ""
 logstash_api_auth_basic_password: ""
+# Paths to an unencrypted certificate/key and the CA used to verify the API.
+logstash_api_tls_enabled: false
+logstash_api_tls_certificate: ""
+logstash_api_tls_key: ""
+logstash_api_tls_ca_file: ""
 
 # Hot-reload pipelines.yml and pipeline files when they change.
 logstash_config_reload_automatic: true

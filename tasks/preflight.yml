@@ -332,6 +332,25 @@
   when: ansible_facts['fips'] | default(false) | bool
   no_log: "{{ logstash_no_log }}"
 
+- name: Preflight | Verify API exposure is loopback, authenticated and TLS protected
+  ansible.builtin.assert:
+    that:
+      - not (logstash_api_enabled | bool) or (
+          logstash_api_http_host in ['127.0.0.1', '::1', 'localhost']
+          and (logstash_api_auth_basic_username | length) > 0
+          and (logstash_api_auth_basic_password | length) > 0
+          and (logstash_api_tls_enabled | bool)
+          and (logstash_api_tls_certificate | length) > 0
+          and (logstash_api_tls_key | length) > 0
+          and (logstash_api_tls_ca_file | length) > 0)
+    fail_msg: >-
+      An enabled Logstash API must bind only to 127.0.0.1, ::1 or localhost and require
+      basic auth, TLS (logstash_api_tls_enabled with certificate and key paths), and
+      logstash_api_tls_ca_file for verified health checks. Disable the API or configure
+      those settings explicitly; cleartext and unauthenticated exposure are refused.
+    quiet: true
+  no_log: "{{ logstash_no_log }}"
+
 - name: Preflight | Verify keystore entry names are unambiguous
   ansible.builtin.assert:
     that:

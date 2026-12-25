@@ -275,7 +275,7 @@ logstash_keystore_entries:
 - **Detecting changes.** `logstash-keystore` can't display stored values. The role instead keeps a salted SHA-256 of each managed value in `/etc/logstash/.ansible-keystore-state.json` (root-only, mode `0600`), and replaces an entry only when its value changes. Entry names retain their exact casing; names that differ only by case are rejected as ambiguous.
 - **State recovery.** An existing blank or malformed state file stops before any keystore CLI operation. Move it aside and rerun with `logstash_keystore_purge: false` to preserve unmanaged entries; a missing state file remains a normal first-run condition.
 - **Password.** The keystore password is written to `/etc/sysconfig/logstash` (`/etc/default/logstash` on Ubuntu) as `LOGSTASH_KEYSTORE_PASS`. Set it before the keystore is first created; changing the password of an existing keystore isn't automated.
-- **API password.** Setting `logstash_api_auth_basic_username` enables basic auth on the Logstash API. The password is stored in the keystore as `LOGSTASH_API_PASSWORD`.
+- **API password.** The API is disabled by default. To enable it, set `logstash_api_enabled: true` together with a loopback `logstash_api_http_host` (`127.0.0.1`, `::1`, or `localhost`), both basic-auth values, `logstash_api_tls_enabled: true`, certificate/key paths, and `logstash_api_tls_ca_file`. Preflight rejects non-loopback, unauthenticated, or cleartext API configurations. The basic-auth password is stored in the keystore as `LOGSTASH_API_PASSWORD`; health checks use HTTPS with CA verification.
 
 ## TLS: `ssl_certificates`
 

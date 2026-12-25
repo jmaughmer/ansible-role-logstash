@@ -53,7 +53,8 @@
     _ls_is_running: "{{ (_ls_service_state.stdout | trim) == 'active' }}"
     _ls_target_version: "{{ logstash_version }}"
     _ls_plugins_raw: "{{ logstash_plugins }}"
-    _ls_api_url: "http://{{ _ls_api_client_host }}:{{ logstash_api_http_port }}"
+    _ls_api_url: "{{ 'https' if logstash_api_tls_enabled | bool else 'http' }}://{{ _ls_api_client_host }}:{{ logstash_api_http_port }}"
+    _ls_api_ca_file: "{{ logstash_api_tls_ca_file }}"
     _ls_api_enabled: "{{ logstash_api_enabled | bool }}"
     # Published as a fact so delegated tasks (restart_batch.yml) read the
     # target host's repositories, not the delegating host's.
