@@ -552,6 +552,11 @@ by default, owned by `logstash`) in `/etc/logstash/jvm.options`, which those com
 they also work when you run them by hand. On a first run the role uses them before it writes
 `jvm.options`, so it passes the same option in `LS_JAVA_OPTS` as well.
 
+Existing `jvm.options` lines outside the role's managed block are preserved. `LS_JAVA_OPTS` from
+`logstash_environment` and `logstash_plugin_install_env` is merged rather than discarded; the role
+removes old `-Xms`/`-Xmx` flags so its selected heap wins, while custom properties, truststores,
+and other environment variables remain. Additional role options go in `logstash_jvm_options`.
+
 The directory has to be on a filesystem without `noexec`. Set `logstash_tmp_dir: ""` to leave
 Java's default.
 

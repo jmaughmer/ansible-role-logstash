@@ -99,7 +99,7 @@
       {%- set ns.map = ns.map | combine({'pipeline.id': _ls_pipeline.id | string}) -%}
       {{ ns.map }}
   environment: >-
-    {{ _ls_keystore_env | combine(logstash_environment)
+    {{ _ls_keystore_env | combine(_ls_service_environment)
        | combine({'LS_VALIDATE_SETTINGS': _ls_validate_global | to_json} if logstash_pipeline_validate | bool else {})
        | combine({'LS_VALIDATE_PIPELINE': _ls_validate_pipeline | to_json} if logstash_pipeline_validate | bool else {}) }}
   loop: "{{ _ls_pipelines_present | rejectattr('path_config', 'defined') | list }}"

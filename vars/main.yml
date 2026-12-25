@@ -134,13 +134,32 @@ _ls_fapolicyd_paths: >-
 # logstash-plugin reads jvm.options, and LS_JAVA_OPTS comes after it. No heap
 # dump: one would land in the Ansible user's working directory.
 _ls_plugin_env: >-
-  {{ {'LS_JAVA_OPTS': '-Xms' ~ logstash_plugin_heap_size ~ ' -Xmx' ~ logstash_plugin_heap_size
-                      ~ ' -XX:-HeapDumpOnOutOfMemoryError' ~ _ls_tmp_java_opt}
-     | combine(logstash_plugin_install_env) }}
+  {{ {'LS_JAVA_OPTS': _ls_plugin_java_opts} | combine(logstash_plugin_install_env)
+     | combine({'LS_JAVA_OPTS': _ls_plugin_java_opts}) }}
 # The commands this role runs can come before jvm.options has the temporary
 # directory (the first run writes it after the keystore and plugins), so they
 # get it in LS_JAVA_OPTS too. The leading space joins it to other options.
 _ls_tmp_java_opt: "{{ (' -Djava.io.tmpdir=' ~ logstash_tmp_dir) if (logstash_tmp_dir | length) > 0 else '' }}"
+# Preserve existing Java options but let the role's explicit heap settings win.
+# Split on spaces so duplicate heap flags from service/install environments do
+# not override the plugin or validation heap selected by the role.
+_ls_service_java_opts: >-
+  {{ (logstash_environment.get('LS_JAVA_OPTS', '') if logstash_environment is mapping else '') | string
+     | split(' ') | reject('match', '^-Xms') | reject('match', '^-Xmx')
+     | list | join(' ') | trim }}
+_ls_plugin_install_java_opts: >-
+  {{ (logstash_plugin_install_env.get('LS_JAVA_OPTS', '') if logstash_plugin_install_env is mapping else '') | string
+     | split(' ') | reject('match', '^-Xms') | reject('match', '^-Xmx')
+     | list | join(' ') | trim }}
+_ls_plugin_java_opts: >-
+  {{ '-Xms' ~ logstash_plugin_heap_size ~ ' -Xmx' ~ logstash_plugin_heap_size
+     ~ ' -XX:-HeapDumpOnOutOfMemoryError' ~ _ls_tmp_java_opt
+     ~ ((' ' ~ _ls_service_java_opts) if (_ls_service_java_opts | length) > 0 else '')
+     ~ ((' ' ~ _ls_plugin_install_java_opts) if (_ls_plugin_install_java_opts | length) > 0 else '') }}
+_ls_service_environment: >-
+  {{ logstash_environment | combine({'LS_JAVA_OPTS': _ls_service_java_opts})
+     if (logstash_environment is mapping and logstash_environment.get('LS_JAVA_OPTS') is defined)
+     else logstash_environment }}
 _ls_fapolicyd_trust_file: "/etc/fapolicyd/trust.d/{{ logstash_fapolicyd_trust_file }}"
 # What the entries were written for, so a role change that trusts more gets
 # them rewritten. fapolicyd reads nothing else in /etc/fapolicyd.
@@ -193,7 +212,8 @@ _ls_api_auth: "{{ (logstash_api_enabled | bool) and ((logstash_api_auth_basic_us
 _ls_keystore_env: >-
   {{ ({'LOGSTASH_KEYSTORE_PASS': logstash_keystore_password}
       if (logstash_keystore_password | length) > 0 else {})
-     | combine({'LS_JAVA_OPTS': _ls_tmp_java_opt | trim} if (logstash_tmp_dir | length) > 0 else {}) }}
+     | combine({'LS_JAVA_OPTS': (_ls_tmp_java_opt ~ ' ' ~ _ls_service_java_opts) | trim}
+               if ((logstash_tmp_dir | length) > 0 or (_ls_service_java_opts | length) > 0) else {}) }}
 
 _ls_keystore_desired: >-
   {{ logstash_keystore_entries
