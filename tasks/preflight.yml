@@ -242,6 +242,20 @@
       logstash_selinux_fcontexts must be a mapping and logstash_fapolicyd_trust_paths a list.
     quiet: true
 
+- name: Preflight | Verify fapolicyd paths are dedicated and role-owned
+  ansible.builtin.assert:
+    that:
+      - logstash_fapolicyd_native_dir == '/usr/local/lib/ansible-logstash'
+      - logstash_fapolicyd_trust_file is match('^[A-Za-z0-9_.-]+$')
+      - logstash_fapolicyd_trust_file not in ['.', '..']
+    fail_msg: >-
+      fapolicyd management requires the dedicated native directory
+      /usr/local/lib/ansible-logstash and a trust-file basename containing only
+      letters, digits, underscore, dot or dash (not . or ..). Refusing to clean
+      an arbitrary directory or trust path.
+    quiet: true
+  when: _ls_fapolicyd_manage | bool
+
 # The traditional encrypted PEM format derives its key with MD5, which a host
 # running in FIPS mode cannot use.
 - name: Preflight | Verify private keys can be read in FIPS mode

@@ -18,8 +18,25 @@
   delegate_to: "{{ _ls_fapolicyd_host }}"
 
 # Python, because the hosts have no unzip for ansible.builtin.unarchive. A
-# library is rewritten only when the package's copy differs, and files no
-# longer wanted (other versions) are removed.
+# library is rewritten only when the package's copy differs. A checksum manifest
+# limits cleanup to files this role wrote and that have not been modified since.
+- name: "fapolicyd | Verify the native directory is not a symlink on {{ _ls_fapolicyd_host }}"
+  ansible.builtin.stat:
+    path: "{{ hostvars[_ls_fapolicyd_host]._ls_fapolicyd_trust.native_dir }}"
+    follow: false
+  delegate_to: "{{ _ls_fapolicyd_host }}"
+  register: _ls_fapolicyd_native_dir_stat
+
+- name: "fapolicyd | Refuse an unsafe native directory on {{ _ls_fapolicyd_host }}"
+  ansible.builtin.assert:
+    that:
+      - not (_ls_fapolicyd_native_dir_stat.stat.islnk | default(false) | bool)
+      - not _ls_fapolicyd_native_dir_stat.stat.exists or _ls_fapolicyd_native_dir_stat.stat.isdir
+    fail_msg: >-
+      The fapolicyd native directory must be a real directory, not a symlink or a file.
+    quiet: true
+  delegate_to: "{{ _ls_fapolicyd_host }}"
+
 - name: "fapolicyd | Unpack the native libraries from their jars on {{ _ls_fapolicyd_host }}"
   ansible.builtin.command:
     argv: >-
@@ -28,10 +45,18 @@
           hostvars[_ls_fapolicyd_host]._ls_fapolicyd_trust.native_libs | to_json] }}
   vars:
     _ls_native_script: |
-      import glob, json, os, re, sys
+      import glob, hashlib, json, os, re, sys
       import zipfile
       home, dest, libs = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
-      wanted, changed = set(), False
+      manifest_path = os.path.join(dest, ".ansible-native-libs.json")
+      try:
+          with open(manifest_path) as f:
+              previous = json.load(f)
+          if not isinstance(previous, dict):
+              previous = {}
+      except (OSError, ValueError):
+          previous = {}
+      wanted, changed = {}, False
       for lib in libs:
           jars = sorted(glob.glob(os.path.join(home, lib["jar"])))
           if not jars:
@@ -45,7 +70,7 @@
                   sys.exit("expected one %s in %s, found %s" % (lib["entry"], jars[-1], names))
               data = z.read(names[0])
           name = os.path.basename(names[0])
-          wanted.add(name)
+          wanted[name] = hashlib.sha256(data).hexdigest()
           path = os.path.join(dest, name)
           try:
               with open(path, "rb") as f:
@@ -58,10 +83,34 @@
               os.chmod(path + ".tmp", 0o644)
               os.replace(path + ".tmp", path)
               changed = True
-      for f in os.listdir(dest):
-          if f not in wanted:
-              os.remove(os.path.join(dest, f))
+      # Never infer ownership from a directory listing. Remove only a stale
+      # manifest entry whose current content still matches what we wrote.
+      for name, old_digest in previous.items():
+          if name in wanted or os.path.basename(name) != name:
+              continue
+          path = os.path.join(dest, name)
+          if not os.path.isfile(path) and not os.path.islink(path):
+              continue
+          try:
+              with open(path, "rb") as f:
+                  current_digest = hashlib.sha256(f.read()).hexdigest()
+          except OSError:
+              continue
+          if current_digest == old_digest:
+              os.remove(path)
               changed = True
+      manifest = json.dumps(wanted, sort_keys=True)
+      try:
+          with open(manifest_path) as f:
+              old_manifest = f.read()
+      except OSError:
+          old_manifest = None
+      if old_manifest != manifest:
+          with open(manifest_path + ".tmp", "w") as f:
+              f.write(manifest)
+          os.chmod(manifest_path + ".tmp", 0o644)
+          os.replace(manifest_path + ".tmp", manifest_path)
+          changed = True
       if changed:
           print("changed")
   delegate_to: "{{ _ls_fapolicyd_host }}"

@@ -478,6 +478,8 @@ and archives. Root is not affected, which is why `logstash-plugin` still works, 
 | `logstash_fapolicyd_trust_file` | `ansible-logstash` | File under `/etc/fapolicyd/trust.d/` |
 | `logstash_fapolicyd_native_dir` | `/usr/local/lib/ansible-logstash` | Where native libraries from jars are unpacked and trusted |
 
+The native directory is fixed at `/usr/local/lib/ansible-logstash` while fapolicyd management is enabled; preflight rejects other paths, symlinks, and trust-file names containing path separators or traversal. Native library cleanup uses `.ansible-native-libs.json` to remove only stale files whose checksums still match the role's manifest—unrelated or modified files are left alone.
+
 The helper is written and trusted before any pipeline is validated. The plugin directory holds
 thousands of files, so refreshing entries after a plugin change takes a while; a fapolicyd rule for
 that directory is the lighter alternative, in which case set `logstash_fapolicyd_trust_paths` to the
