@@ -67,6 +67,9 @@ provisioner:
              lookup('env', 'MOLECULE_PROJECT_DIRECTORY') ~ '/defaults/main.yml')
              | from_yaml).logstash_version }}
       logstash:
+        # Credential and keystore-state output stays suppressed even when a
+        # caller overrides the role's legacy logging switch.
+        logstash_no_log: true
         # No defaults from examples/: the repo's production inventory is an
         # example, this scenario keeps only the minimum that exercises the
         # pipeline, validation and restart machinery.

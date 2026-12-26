@@ -12,6 +12,7 @@
       ansible.builtin.command:
         cmd: systemctl is-active logstash
       register: ls_service_active
+      no_log: true
       changed_when: false
       failed_when: (ls_service_active.stdout | trim) != 'active'
 
@@ -19,6 +20,7 @@
       ansible.builtin.command:
         cmd: systemctl is-enabled logstash
       register: ls_service_enabled
+      no_log: true
       changed_when: false
       failed_when: (ls_service_enabled.stdout | trim) != 'enabled'
 
@@ -30,6 +32,7 @@
         validate_certs: true
         ca_path: "{{ hostvars[inventory_hostname]._ls_api_ca_file | default(omit) }}"
       register: ls_stats
+      no_log: true
       until: ls_stats.json.pipelines.molecule.events.out | default(0) >= 10
       retries: 12
       delay: 5
@@ -38,11 +41,13 @@
     - name: The package is at the role's default version
       ansible.builtin.command: dnf -q list installed logstash
       register: ls_package
+      no_log: true
       changed_when: false
       failed_when: test_default_version not in ls_package.stdout
 
     - name: No errors in this boot's journal
       ansible.builtin.command: journalctl -u logstash -b --no-pager -o cat
       register: ls_journal
+      no_log: true
       changed_when: false
       failed_when: ls_journal.stdout is search('\[ERROR\]')

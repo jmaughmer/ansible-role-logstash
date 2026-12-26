@@ -35,6 +35,7 @@
     ca_path: "{{ hostvars[_ls_wait_host]._ls_api_ca_file | default(omit) }}"
   delegate_to: "{{ _ls_wait_host }}"
   register: _ls_wait_pipelines
+  no_log: true
   until:
     - (_ls_wait_pipelines.status | default(-1)) == 200
     - >-
@@ -72,6 +73,7 @@
     ca_path: "{{ hostvars[_ls_wait_host]._ls_api_ca_file | default(omit) }}"
   delegate_to: "{{ _ls_wait_host }}"
   register: _ls_wait_stats
+  no_log: true
   until:
     - (_ls_wait_stats.status | default(-1)) == 200
     - _ls_reload_pending | int == 0
@@ -96,5 +98,6 @@
       Pipeline '{{ item }}' failed to reload on {{ _ls_wait_host }}; Logstash keeps running the
       previous version. Error: {{ (_ls_reloads.last_error | default(none) or {}).message | default('see logstash-plain.log') }}
     quiet: true
+  no_log: true
   loop: "{{ _ls_wait_reloaded_ids | default([]) }}"
   when: hostvars[_ls_wait_host]._ls_api_enabled | default(true) | bool

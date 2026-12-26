@@ -51,7 +51,7 @@
       register: _ls_apt_existing_source
       failed_when: false
       check_mode: false
-      no_log: "{{ logstash_no_log }}"
+      no_log: true
 
     - name: Repository | Refuse conflicting or untrusted shared apt sources
       ansible.builtin.assert:
@@ -66,7 +66,7 @@
           The shared Elastic apt source {{ _ls_apt_source }} has a different URI,
           signing keyring, symlink, or Trusted: yes setting. Refusing to overwrite
           it; coordinate a deliberate source ownership/rotation change instead.
-      no_log: false
+      no_log: true
 
     - name: Repository | Reject untrusted shared apt repositories
       ansible.builtin.assert:
@@ -75,7 +75,7 @@
         fail_msg: >-
           Trusted: yes is unsupported for shared Elastic apt repositories. Enable
           logstash_repo_gpgcheck and use a Signed-By keyring instead.
-      no_log: false
+      no_log: true
 
     - name: Repository | Inspect the shared apt keyring
       ansible.builtin.stat:
@@ -88,7 +88,7 @@
         that:
           - not (_ls_apt_keyring_stat.stat.islnk | default(false) | bool)
         fail_msg: The shared apt keyring must not be a symlink.
-      no_log: false
+      no_log: true
 
     - name: Repository | Create the apt keyring directory
       ansible.builtin.file:
@@ -142,7 +142,7 @@
         fail_msg: >-
           The shared apt keyring differs from the desired Elastic key. Refusing to
           overwrite it; coordinate a deliberate key rotation with all Elastic roles.
-      no_log: false
+      no_log: true
       when:
         - _ls_apt_keyring_stat.stat.exists
         - not ansible_check_mode
@@ -230,6 +230,7 @@
         cmd: "repo_lookup.py {{ logstash_satellite_repo_id | quote }} elastic logstash"
         executable: "{{ _ls_python }}"
       register: _ls_sat_lookup
+      no_log: true
       until: _ls_sat_lookup is not failed
       retries: "{{ logstash_task_retries }}"
       delay: "{{ logstash_task_delay }}"
@@ -242,6 +243,7 @@
       ansible.builtin.command:
         cmd: subscription-manager refresh
       register: _ls_sat_refresh
+      no_log: true
       until: _ls_sat_refresh is not failed
       retries: "{{ logstash_task_retries }}"
       delay: "{{ logstash_task_delay }}"
@@ -254,6 +256,7 @@
         cmd: "repo_lookup.py {{ logstash_satellite_repo_id | quote }} elastic logstash"
         executable: "{{ _ls_python }}"
       register: _ls_sat_lookup_refreshed
+      no_log: true
       until: _ls_sat_lookup_refreshed is not failed
       retries: "{{ logstash_task_retries }}"
       delay: "{{ logstash_task_delay }}"
@@ -265,6 +268,7 @@
       ansible.builtin.set_fact:
         _ls_sat_repo: >-
           {{ ((_ls_sat_lookup_refreshed if _ls_sat_refresh is changed else _ls_sat_lookup).stdout) | from_json }}
+      no_log: true
 
     - name: Repository | Verify the Satellite repository is available
       ansible.builtin.assert:
@@ -277,6 +281,7 @@
           {% if _ls_sat_repo.candidates | length > 0 %}Repository ids on this host that look related:
           {{ _ls_sat_repo.candidates | join(', ') }}.{% endif %}
         quiet: true
+      no_log: true
 
     # The target is known to exist before the old working source is touched.
     # Keep a temporary copy so a failed removal can restore it.
@@ -354,11 +359,13 @@
         _ls_sat_override_state: {}
         _ls_sat_previous_override_keys: []
         _ls_sat_stale_override_keys: []
+      no_log: true
 
     - name: Repository | Inspect role Satellite override state
       ansible.builtin.stat:
         path: "{{ logstash_conf_dir }}/.ansible-satellite-overrides.json"
       register: _ls_sat_override_state_file_stat
+      no_log: true
       when: logstash_satellite_repo_state != 'unmanaged'
 
     - name: Repository | Read role Satellite override state
@@ -373,6 +380,7 @@
     - name: Repository | Initialize role Satellite override state
       ansible.builtin.set_fact:
         _ls_sat_override_state_parsed: {}
+      no_log: true
       when: logstash_satellite_repo_state != 'unmanaged'
 
     - name: Repository | Parse role Satellite override state
@@ -398,7 +406,7 @@
           The role Satellite override state is empty, unreadable, or malformed.
           Refusing to remove or add overrides; move the state file aside after
           reviewing it so ownership can be rebuilt safely.
-      no_log: false
+      no_log: true
       when: logstash_satellite_repo_state != 'unmanaged'
 
     - name: Repository | Load role Satellite override state
@@ -415,7 +423,7 @@
         fail_msg: >-
           The ownership entry for repository {{ logstash_satellite_repo_id }} must be a list
           of key names. Refusing to reconcile an invalid entry.
-      no_log: false
+      no_log: true
       when: logstash_satellite_repo_state != 'unmanaged'
 
     - name: Repository | Compute stale role-owned Satellite overrides
@@ -438,6 +446,7 @@
       loop_control:
         label: "{{ item }}"
       register: _ls_sat_override_removals
+      no_log: true
       until: _ls_sat_override_removals is not failed
       retries: "{{ logstash_task_retries }}"
       delay: "{{ logstash_task_delay }}"
@@ -456,7 +465,7 @@
           Satellite override {{ item.key }} already has a different value and is not
           owned by Logstash. Refusing to overwrite it; coordinate the desired value
           with the other role sharing this repository.
-      no_log: false
+      no_log: true
       loop: "{{ logstash_satellite_repo_overrides | dict2items }}"
       loop_control:
         label: "{{ item.key }}"
@@ -482,6 +491,7 @@
       when:
         - logstash_satellite_repo_state != 'unmanaged'
         - (_ls_sat_repo.options[item.key | lower] | default('', true) | string) != (item.value | string)
+      no_log: true
 
     - name: Repository | Create the role Satellite override state directory
       ansible.builtin.file:
@@ -491,6 +501,7 @@
         - logstash_satellite_repo_state != 'unmanaged'
         - not ansible_check_mode
         - (_ls_sat_override_state | length) > 0 or (logstash_satellite_repo_overrides | length) > 0
+      no_log: true
 
     - name: Repository | Record role-owned Satellite override keys
       ansible.builtin.copy:

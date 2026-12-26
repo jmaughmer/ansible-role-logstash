@@ -18,6 +18,7 @@
     validate_certs: true
     ca_path: "{{ _ls_api_ca_file | default(omit) }}"
   register: _ls_reload_snapshot
+  no_log: true
   failed_when: false
   check_mode: false
   when:
@@ -114,7 +115,7 @@
   # The loop label keeps per-pipeline progress either way.
   # Validation settings can contain inline credentials as well as the existing
   # keystore/environment values, so keep this task's output masked.
-  no_log: "{{ logstash_no_log or (logstash_pipeline_validate | bool) or ((logstash_keystore_password | length) > 0 or (logstash_environment | length) > 0) }}"
+  no_log: true
 
 - name: Pipelines | Render pipelines.yml
   ansible.builtin.template:
@@ -124,6 +125,7 @@
     group: logstash
     mode: "0640"
   register: _ls_pipelines_yml
+  no_log: true
 
 - name: Pipelines | Find pipeline files
   ansible.builtin.find:
@@ -155,6 +157,7 @@
       {{ _ls_pipeline_files.results | default([]) | selectattr('changed') | map(attribute='_ls_pipeline.id')
          | select('in', _ls_reload_snapshot.json.pipelines | default({}) | dict2items
                         | selectattr('value.events', 'mapping') | map(attribute='key') | list) | list }}
+  no_log: true
 
 - name: Pipelines | Flag restart for pipeline changes
   ansible.builtin.set_fact:
@@ -162,3 +165,4 @@
   when:
     - _ls_pipelines_changed | bool
     - logstash_pipeline_change_action == 'restart'
+  no_log: true

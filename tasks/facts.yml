@@ -61,21 +61,21 @@
     _ls_host_package_repos: "{{ _ls_package_repos }}"
     # Complete, non-cacheable configuration for delegated plugin commands.
     # The environment can contain proxy credentials, so keep it out of fact
-    # caching and mask this task whenever that environment is present.
+    # caching and always mask this task.
     _ls_plugin_config: >-
       {{ {'home': logstash_home, 'conf_dir': logstash_conf_dir, 'env': _ls_plugin_env,
           'install_env': logstash_plugin_install_env,
           'plugins_update': logstash_plugins_update,
           'download_async_timeout': logstash_download_async_timeout,
           'download_async_poll': logstash_download_async_poll,
-          'task_retries': logstash_task_retries, 'task_delay': logstash_task_delay,
-          'no_log': logstash_no_log} }}
+          'task_retries': logstash_task_retries, 'task_delay': logstash_task_delay} }}
     _ls_restart_required: false
     _ls_pipelines_changed: false
     _ls_upgrade_pending: false
     _ls_upgraded_offline: false
-  no_log: "{{ logstash_no_log and (logstash_plugin_install_env | length > 0) }}"
+  no_log: true
 
 - name: Facts | Derive version facts
   ansible.builtin.set_fact:
     _ls_version_changing: "{{ (_ls_installed_version | length) > 0 and _ls_installed_version != logstash_version }}"
+  no_log: true

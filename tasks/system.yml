@@ -52,13 +52,14 @@
     group: root
     mode: "0600"
   register: _ls_sysconfig
-  no_log: "{{ logstash_no_log }}"
+  no_log: true
   diff: false
 
 - name: System | Flag restart for service changes
   ansible.builtin.set_fact:
     _ls_restart_required: true
   when: _ls_systemd_override is changed or _ls_sysconfig is changed
+  no_log: true
 
 # Firewall management is intentionally additive: an empty port/service list
 # does not remove existing rules, and unrelated rules are never purged.

@@ -193,6 +193,7 @@
       delegate_to: "{{ item }}"
       loop: "{{ _ls_batch }}"
       register: _ls_recovery_pipelines
+      no_log: true
       until:
         - (_ls_recovery_pipelines.status | default(-1)) == 200
         - >-

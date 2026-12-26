@@ -52,6 +52,7 @@
       logstash_satellite_repo_state must be unmanaged, enabled or disabled; and
       logstash_satellite_repo_overrides cannot set enabled (use the state setting), baseurl or name.
     quiet: true
+  no_log: true
 
 - name: Preflight | Verify JVM heap sizes and buffer type
   ansible.builtin.assert:
@@ -99,6 +100,7 @@
       ({{ _ls_dlq_setting_map.keys() | list }}), or invalid queue type. logstash_settings_extra
       and pipeline settings must be mappings.
     quiet: true
+  no_log: true
 
 - name: Preflight | Verify extra global settings do not duplicate rendered keys
   ansible.builtin.assert:
@@ -109,6 +111,7 @@
       {{ logstash_settings_extra.keys() | map('string') | intersect(_ls_reserved_logstash_settings) | list | join(', ') }}.
       Use the dedicated setting instead of repeating it here.
     quiet: true
+  no_log: true
 
 - name: Preflight | Verify pipeline definitions
   ansible.builtin.assert:
@@ -135,6 +138,7 @@
   loop: "{{ logstash_pipelines }}"
   loop_control:
     label: "{{ item.id | default('?') }}"
+  no_log: true
 
 # After the per-item checks, so a pipeline without an id fails with the message
 # above instead of an error from the expressions below.
@@ -170,6 +174,7 @@
   loop: "{{ _ls_pipelines_present }}"
   loop_control:
     label: "{{ item.id }}"
+  no_log: true
 
 - name: Preflight | Keep external pipelines outside the purge directory
   ansible.builtin.assert:
@@ -184,10 +189,12 @@
   loop: "{{ _ls_pipelines_present }}"
   loop_control:
     label: "{{ item.id }}"
+  no_log: true
 
 - name: Preflight | Record the pipelines this host should run
   ansible.builtin.set_fact:
     _ls_expected_pipeline_ids: "{{ _ls_pipeline_ids }}"
+  no_log: true
 
 - name: Preflight | Verify plugin definitions
   ansible.builtin.assert:
@@ -199,6 +206,7 @@
   loop: "{{ logstash_plugins }}"
   loop_control:
     label: "{{ item.name | default(item) }}"
+  no_log: true
 
 - name: Preflight | Verify the plugin update setting
   ansible.builtin.assert:
@@ -222,7 +230,7 @@
       entry in ssl_certificates or elastic_tls_ssl_certificates that has a certificate and a key, given as
       content or as a path on the host.
     quiet: true
-  no_log: "{{ logstash_no_log }}"
+  no_log: true
 
 - name: Preflight | Verify TLS certificate names are safe basenames
   ansible.builtin.assert:
@@ -238,7 +246,7 @@
   loop: "{{ _ls_ssl_entries }}"
   loop_control:
     label: "{{ item.name | default('unnamed') }}"
-  no_log: "{{ logstash_no_log }}"
+  no_log: true
 
 - name: Preflight | Verify firewall settings
   ansible.builtin.assert:
@@ -346,7 +354,7 @@
       openssl pkcs8 -topk8 -in old.key -out new.key
     quiet: true
   when: ansible_facts['fips'] | default(false) | bool
-  no_log: "{{ logstash_no_log }}"
+  no_log: true
 
 - name: Preflight | Verify API exposure is loopback, authenticated and TLS protected
   ansible.builtin.assert:
@@ -365,7 +373,7 @@
       logstash_api_tls_ca_file for verified health checks. Disable the API or configure
       those settings explicitly; cleartext and unauthenticated exposure are refused.
     quiet: true
-  no_log: "{{ logstash_no_log }}"
+  no_log: true
 
 - name: Preflight | Verify keystore entry names are unambiguous
   ansible.builtin.assert:
@@ -378,7 +386,7 @@
       be unique case-insensitively. The API password entry LOGSTASH_API_PASSWORD is managed by
       the role and cannot be repeated with different casing.
     quiet: true
-  no_log: "{{ logstash_no_log }}"
+  no_log: true
 
 - name: Preflight | Verify secrets and environment are safe for the systemd environment file
   ansible.builtin.assert:
@@ -395,4 +403,4 @@
       contain double quotes, backslashes or newlines; and logstash_api_auth_basic_password is
       required when a username is set.
     quiet: true
-  no_log: "{{ logstash_no_log }}"
+  no_log: true

@@ -7,6 +7,7 @@
     group: logstash
     mode: "0640"
   register: _ls_settings_file
+  no_log: true
 
 - name: Configure | Set JVM heap size
   ansible.builtin.lineinfile:
@@ -15,6 +16,7 @@
     line: "{{ item }}{{ logstash_heap_size }}"
   loop: ["-Xms", "-Xmx"]
   register: _ls_jvm_heap
+  no_log: true
 
 - name: Configure | Manage additional JVM options
   ansible.builtin.blockinfile:
@@ -23,8 +25,10 @@
     block: "{{ _ls_jvm_options | join('\n') }}"
     state: "{{ 'present' if _ls_jvm_options | length > 0 else 'absent' }}"
   register: _ls_jvm_extra
+  no_log: true
 
 - name: Configure | Flag restart for settings changes
   ansible.builtin.set_fact:
     _ls_restart_required: true
   when: _ls_settings_file is changed or _ls_jvm_heap is changed or _ls_jvm_extra is changed
+  no_log: true

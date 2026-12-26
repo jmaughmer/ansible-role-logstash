@@ -32,6 +32,7 @@
 - name: fapolicyd | Parse recorded trust ownership
   ansible.builtin.set_fact:
     _ls_fapolicyd_owner_lines: "{{ (_ls_fapolicyd_owner_raw.content | b64decode | split('\n') | reject('equalto', '') | list) if _ls_fapolicyd_owner_raw.content is defined else [] }}"
+  no_log: true
 
 - name: fapolicyd | Validate recorded trust ownership
   ansible.builtin.assert:
@@ -45,7 +46,7 @@
     fail_msg: >-
       The recorded fapolicyd ownership is invalid. Refusing to delete any path;
       review {{ _ls_fapolicyd_owner_file }} before continuing.
-  no_log: false
+  no_log: true
   when: _ls_fapolicyd_owner_stat.stat.exists
 
 - name: fapolicyd | Load recorded trust ownership
@@ -54,6 +55,7 @@
       {{ {'name': _ls_fapolicyd_owner_lines[0], 'trust_file': _ls_fapolicyd_owner_lines[1],
           'state_file': _ls_fapolicyd_owner_lines[2]}
          if (_ls_fapolicyd_owner_lines | length) == 3 else {} }}
+  no_log: true
 
 - name: fapolicyd | Inspect current trust state
   ansible.builtin.stat:
@@ -67,6 +69,7 @@
          ({'name': logstash_fapolicyd_trust_file, 'trust_file': _ls_fapolicyd_trust_file,
            'state_file': _ls_fapolicyd_state_file}
           if (not (_ls_fapolicyd_manage | bool)) and _ls_fapolicyd_current_state_stat.stat.exists else {}) }}
+  no_log: true
 
 - name: fapolicyd | Determine whether trust cleanup is required
   ansible.builtin.set_fact:
@@ -76,6 +79,7 @@
            or _ls_fapolicyd_cleanup_owner.name != logstash_fapolicyd_trust_file
            or _ls_fapolicyd_cleanup_owner.trust_file != _ls_fapolicyd_trust_file
            or _ls_fapolicyd_cleanup_owner.state_file != _ls_fapolicyd_state_file) }}
+  no_log: true
 
 - name: fapolicyd | Validate cleanup paths
   ansible.builtin.assert:
@@ -87,7 +91,7 @@
     fail_msg: >-
       Refusing to remove an unvalidated fapolicyd path. The recorded name must be
       a safe basename under /etc/fapolicyd/trust.d with its matching state file.
-  no_log: false
+  no_log: true
   when: _ls_fapolicyd_cleanup_required | bool
 
 - name: fapolicyd | Remove the recorded trust file
@@ -157,6 +161,7 @@
           'state': _ls_fapolicyd_state_file, 'spec': _ls_fapolicyd_spec,
           'native_dir': logstash_fapolicyd_native_dir, 'native_libs': _ls_native_libs}
          if _ls_fapolicyd_manage | bool else {} }}
+  no_log: true
 
 - name: fapolicyd | Manage the trust database
   when: _ls_fapolicyd_manage | bool
@@ -186,6 +191,7 @@
         src: "{{ _ls_fapolicyd_state_file }}"
       register: _ls_fapolicyd_state_read
       failed_when: false
+      no_log: true
       when: _ls_fapolicyd_file.stat.exists
 
     # What the entries cover changes with the package and with the plugins,
@@ -233,6 +239,7 @@
     owner: root
     group: root
     mode: "0600"
+  no_log: true
   when:
     - _ls_fapolicyd_manage | bool
     - not ansible_check_mode

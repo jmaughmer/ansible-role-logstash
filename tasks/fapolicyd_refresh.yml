@@ -209,3 +209,4 @@
     group: root
     mode: "0644"
   delegate_to: "{{ _ls_fapolicyd_host }}"
+  no_log: true

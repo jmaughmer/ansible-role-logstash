@@ -22,8 +22,7 @@
     _ls_plugin_download_async_poll: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.download_async_poll }}"
     _ls_plugin_task_retries: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.task_retries }}"
     _ls_plugin_task_delay: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.task_delay }}"
-    _ls_plugin_no_log: "{{ hostvars[_ls_plugin_host]._ls_plugin_config.no_log }}"
-  no_log: "{{ _ls_plugin_no_log | default(logstash_no_log) and (hostvars[_ls_plugin_host]._ls_plugin_config.install_env | length > 0) }}"
+  no_log: true
 
 # logstash-plugin restores the Gemfile when it fails with an error, but not
 # when the JVM dies (out of memory, killed), and then every later
@@ -40,6 +39,7 @@
       mv -f "$home/Gemfile.lock.ansible-backup" "$home/Gemfile.lock";
       exit $rc; };
       trap 'rm -f "$home/Gemfile.ansible-backup" "$home/Gemfile.lock.ansible-backup"' EXIT
+  no_log: true
 
 - name: "Plugins | List installed plugins on {{ _ls_plugin_host }}"
   ansible.builtin.command:
@@ -53,7 +53,7 @@
   changed_when: false
   check_mode: false
   # The environment may carry proxy credentials from logstash_plugin_install_env.
-  no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
+  no_log: true
 
 # Record only hashes of source URLs; the manifest never contains credentials.
 - name: "Plugins | Read recorded plugin sources on {{ _ls_plugin_host }}"
@@ -63,10 +63,12 @@
   register: _ls_plugin_source_state_raw
   failed_when: false
   check_mode: false
+  no_log: true
 
 - name: "Plugins | Initialize recorded plugin sources for {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:
     _ls_plugin_source_state_parsed: {}
+  no_log: true
 
 - name: "Plugins | Parse recorded plugin sources for {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:
@@ -101,6 +103,7 @@
     # present dict items; plain string items are always present
     _ls_plugin_present_dicts: >-
       {{ _ls_plugin_raw | select('mapping') | rejectattr('name', 'in', _ls_plugin_absent_items | map(attribute='name') | list) | list }}
+  no_log: true
 
 - name: "Plugins | Work out source changes for {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:
@@ -121,6 +124,7 @@
       {%- endif -%}
       {%- endfor -%}
       {{ ns.names }}
+  no_log: true
 
 - name: "Plugins | Select plugins to remove on {{ _ls_plugin_host }}"
   vars:
@@ -136,6 +140,7 @@
           + (_ls_plugin_pinned_lines | difference(_ls_plugin_lines)
              | map('regex_replace', ' [(].*$', '') | list | intersect(_ls_plugin_installed))
           + _ls_plugin_source_reinstall) | unique }}
+  no_log: true
 
 - name: "Plugins | Remove plugins on {{ _ls_plugin_host }}"
   ansible.builtin.command:
@@ -147,7 +152,7 @@
   environment: "{{ _ls_plugin_env }}"
   delegate_to: "{{ _ls_plugin_host }}"
   register: _ls_plugin_removed
-  no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
+  no_log: true
 
 # Runs as an async job (downloads survive a dropped SSH session) and is retried.
 # The wrapper skips plugins that are already present, so a retry after an
@@ -184,7 +189,7 @@
   retries: "{{ _ls_plugin_task_retries }}"
   delay: "{{ _ls_plugin_task_delay }}"
   changed_when: true
-  no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
+  no_log: true
 
 - name: "Plugins | Select plugins to update on {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:
@@ -193,6 +198,7 @@
       {{ ((hostvars[_ls_plugin_host]._ls_plugins_raw | select('string') | list)
           + (_ls_plugin_present_dicts | rejectattr('version', 'defined') | rejectattr('source', 'defined')
              | map(attribute='name') | list)) | select('in', _ls_plugin_installed) | list }}
+  no_log: true
 
 - name: "Plugins | Update unpinned plugins on {{ _ls_plugin_host }}"
   when:
@@ -204,6 +210,7 @@
         path: "{{ _ls_plugin_home }}/Gemfile.lock"
       delegate_to: "{{ _ls_plugin_host }}"
       register: _ls_plugin_lock
+      no_log: true
 
     # Bundler's lock file changes exactly when installed versions do, also for
     # dependencies and bundled plugins an update moves, so the wrapper
@@ -234,7 +241,7 @@
       retries: "{{ _ls_plugin_task_retries }}"
       delay: "{{ _ls_plugin_task_delay }}"
       changed_when: "'ansible: installed plugin versions changed' in (_ls_plugin_updated.stdout | default(''))"
-      no_log: "{{ _ls_plugin_no_log and (_ls_plugin_install_env | length > 0) }}"
+      no_log: true
 
 - name: "Plugins | Record desired source hashes on {{ _ls_plugin_host }}"
   ansible.builtin.copy:
@@ -250,3 +257,4 @@
 - name: "Plugins | Record plugin changes for {{ _ls_plugin_host }}"
   ansible.builtin.set_fact:
     _ls_plugins_changed: "{{ _ls_plugin_removed is changed or _ls_plugin_added is changed or _ls_plugin_updated is changed }}"
+  no_log: true
