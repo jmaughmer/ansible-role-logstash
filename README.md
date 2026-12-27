@@ -603,18 +603,35 @@ checks:
 Tests run only on the lab's molecule control machine through `mlab`: `molecule`,
 `molecule-proxmox` and the role's collections are preinstalled there, and the driver's connection
 secrets and SSH key live only in its own config files. Hosts, tokens and subnets never leave the
-control machine. Each VM gets 3 GB (the driver's memory passthrough). `LAB_TEMPLATE` picks the
-guest release (default `template-alma9`; also `template-alma10`). Raw `molecule test` is
+control machine. Each VM gets 3 GB (the driver's memory passthrough). Raw `molecule test` is
 prohibited, including with explicitly supplied VMIDs. Use only:
 
 ```bash
 /root/labnet/mlab test -s default               # control-CT, parallel-safe run
 ```
 
-`mlab` claims an isolated ephemeral directory and VMIDs in 9400–9499, and exports `LAB_RUN_TAG`
-and `LAB_VMID_0/1`. The scenario has no VMID fallbacks and fails closed when those values or the
-run tag are missing. For stepped runs, use the `mlab` create/converge/verify/destroy workflow
-documented by the Test Lab project.
+`mlab` claims an isolated ephemeral directory and VMIDs in the 9400–9499 band, and exports
+`LAB_RUN_TAG` and `LAB_VMID_0/1`. The scenario has no VMID fallbacks and fails closed when those
+values or the run tag are missing. For stepped runs, use the `mlab`
+create/converge/verify/destroy workflow documented by the Test Lab project.
+
+The scenario and the `molecule-proxmox` driver accept these environment overrides:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LAB_PROXMOX_SECRETS` | `/root/.config/molecule/proxmox-secrets.yml` | Path to the driver's Proxmox secrets file |
+| `LAB_NODE` | `galactica` | Proxmox node running the VMs |
+| `LAB_SSH_USER` | `labadmin` | SSH user the driver uses on the guests |
+| `LAB_SSH_KEY` | `/root/.ssh/id_ed25519` | SSH identity file for the guests |
+| `LAB_FULL` | `true` | Full-clone setting passed to the driver |
+| `LAB_STORAGE` | `galactica-fast` | Storage the driver uses for the clones |
+| `LAB_POOL` | `testlab` | Resource pool for the VMs |
+| `LAB_TIMEOUT` | `300` | Driver operation timeout in seconds |
+| `LAB_TEMPLATE` | `template-alma9` | Guest template; `template-alma10` selects EL 10 |
+| `MLAB_RESUME` | unset | Set by `mlab` to resume an isolated run |
+
+`LAB_RUN_TAG` and `LAB_VMID_0/1` are exported by `mlab` itself and are not user overrides; VMIDs
+always come from the 9400–9499 band claimed for the run.
 
 Lint with `yamllint .` and `ansible-lint` (configured by [`.yamllint`](.yamllint) and
 [`.ansible-lint`](.ansible-lint)). There is no CI; run the lint and Molecule from the control
@@ -624,7 +641,8 @@ Not covered by the scenario: the richer container-era matrix — the `http`/`bea
 with memory and persisted queues, dead letter queue, keystore values and `logstash_environment`,
 TLS with an encrypted key and the PKCS#8 copy, API basic auth, the systemd drop-in settings,
 cross-host event delivery, and the `side_effect.yml` checks (per-pipeline reload vs rolling
-restart, pipeline add/remove, invalid-config refusal — the removed `default` scenario); the
+restart, pipeline add/remove, invalid-config refusal — the former container-era `default`
+scenario, since replaced by the KVM one above); the
 9.4-to-current rolling upgrade (`upgrade`); settings preflight must refuse without printing a
 secret (`preflight`); fapolicyd plugin-update trust entries and `noexec` mounts (the removed
 `kvm-fapolicyd`/`kvm-noexec` libvirt scenarios); and the Ubuntu guest paths (the removed

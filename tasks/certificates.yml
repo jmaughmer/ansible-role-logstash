@@ -60,6 +60,7 @@
     label: "{{ item.name }}"
   register: _ls_tls_pkcs8_stat
   no_log: true
+  diff: false
 
 # The beats and several other inputs only accept unencrypted PKCS#8 keys.
 - name: Certificates | Convert private keys to PKCS#8
@@ -91,6 +92,7 @@
   register: _ls_tls_pkcs8
   changed_when: "'changed' in _ls_tls_pkcs8.stdout"
   no_log: true
+  diff: false
 
 - name: Certificates | Set PKCS#8 key permissions
   ansible.builtin.file:
@@ -103,6 +105,7 @@
     label: "{{ item.0.name }}"
   when: not ansible_check_mode or item.1.stat.exists
   no_log: true
+  diff: false
 
 - name: Certificates | Verify private keys match certificates
   ansible.builtin.shell:
@@ -122,6 +125,7 @@
   changed_when: false
   check_mode: false
   no_log: true
+  diff: false
 
 # Inputs load certificates when the pipeline starts, so replacing them needs a
 # restart (a pipeline reload is not triggered by certificate files).
@@ -131,3 +135,4 @@
   when: >-
     _ls_tls_certs is changed or _ls_tls_keys is changed or _ls_tls_ca is changed or _ls_tls_pkcs8 is changed
   no_log: true
+  diff: false

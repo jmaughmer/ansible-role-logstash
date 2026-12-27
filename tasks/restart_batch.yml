@@ -184,8 +184,12 @@
     - name: Rolling restart | Wait for recovered pipeline health
       ansible.builtin.uri:
         url: "{{ hostvars[item]._ls_api_url }}/_node/stats/pipelines"
-        url_username: "{{ hostvars[item].logstash_api_auth_basic_username if (hostvars[item].logstash_api_auth_basic_username | default('') | length) > 0 else omit }}"
-        url_password: "{{ hostvars[item].logstash_api_auth_basic_password if (hostvars[item].logstash_api_auth_basic_username | default('') | length) > 0 else omit }}"
+        url_username: >-
+          {{ hostvars[item].logstash_api_auth_basic_username
+             if (hostvars[item].logstash_api_auth_basic_username | default('') | length) > 0 else omit }}
+        url_password: >-
+          {{ hostvars[item].logstash_api_auth_basic_password
+             if (hostvars[item].logstash_api_auth_basic_username | default('') | length) > 0 else omit }}
         force_basic_auth: "{{ (hostvars[item].logstash_api_auth_basic_username | default('') | length) > 0 }}"
         timeout: "{{ logstash_api_timeout }}"
         validate_certs: true

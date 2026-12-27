@@ -1,0 +1,426 @@
+---
+# Public role variables, documented for ansible-lint and role consumers.
+# Every variable in defaults/main.yml appears here. Types follow the values
+# the role actually consumes; defaults mirror defaults/main.yml.
+argument_specs:
+  main:
+    options:
+      # Platform
+      logstash_supported_distributions:
+        type: list
+        elements: str
+        default:
+          - RedHat
+          - AlmaLinux
+          - Rocky
+          - Ubuntu
+        description: Distributions accepted by preflight, as reported by ansible_facts.distribution.
+
+      # Package / repository
+      logstash_version:
+        type: str
+        default: "9.5.4"
+        description: Exact Logstash release installed or upgraded to.
+      logstash_repo_source:
+        type: str
+        default: elastic
+        choices: [elastic, satellite, none]
+        description: Where the logstash package comes from.
+      logstash_repo_baseurl:
+        type: str
+        description: Yum or apt repository base URL used when logstash_repo_source is elastic.
+      logstash_repo_gpgkey:
+        type: str
+        description: GPG key URL for the Elastic repository.
+      logstash_repo_gpgcheck:
+        type: bool
+        default: true
+        description: GPG signature checking for the repository; must remain true on the shared apt source.
+      logstash_satellite_repo_id:
+        type: str
+        default: ""
+        description: Repository id in Red Hat Satellite or Katello.
+      logstash_satellite_repo_state:
+        type: str
+        default: unmanaged
+        choices: [unmanaged, enabled, disabled]
+        description: Enabled state applied with subscription-manager.
+      logstash_satellite_repo_overrides:
+        type: dict
+        default: {}
+        description: Content overrides applied with subscription-manager repo-override.
+      logstash_satellite_refresh:
+        type: bool
+        default: true
+        description: Run subscription-manager refresh once when the repository is not yet defined.
+      logstash_satellite_gpgkey:
+        type: str
+        default: ""
+        description: Optional GPG key URL or host path for Satellite mode.
+      logstash_package_version_check:
+        type: bool
+        default: true
+        description: Check that logstash_version is available before installing or upgrading.
+
+      # Paths
+      logstash_home:
+        type: str
+        default: /usr/share/logstash
+        description: Logstash installation directory.
+      logstash_conf_dir:
+        type: str
+        default: /etc/logstash
+        description: Configuration directory.
+      logstash_pipeline_dir:
+        type: str
+        default: /etc/logstash/pipelines.d
+        description: Role-owned directory holding one pipeline .conf file per managed pipeline.
+      logstash_path_data:
+        type: str
+        default: /var/lib/logstash
+        description: Data directory for queues, DLQ and tmp.
+      logstash_path_logs:
+        type: str
+        default: /var/log/logstash
+        description: Log directory.
+
+      # JVM
+      logstash_heap_size:
+        type: str
+        default: 1g
+        description: Value assigned to both -Xms and -Xmx.
+      logstash_jvm_options:
+        type: list
+        elements: str
+        default: []
+        description: Additional lines appended to jvm.options.
+      logstash_tmp_dir:
+        type: str
+        default: "{{ logstash_path_data }}/tmp"
+        description: Java temporary directory for the service and CLI commands; empty leaves the default.
+
+      # Node settings
+      logstash_node_name:
+        type: str
+        description: Logstash node name; defaults to inventory_hostname.
+      logstash_log_level:
+        type: str
+        default: info
+        description: Logstash log level.
+
+      # API
+      logstash_api_enabled:
+        type: bool
+        default: false
+        description: Enable the loopback HTTP API with basic auth and TLS.
+      logstash_api_http_host:
+        type: str
+        default: 127.0.0.1
+        description: API bind host; must be loopback when the API is enabled.
+      logstash_api_http_port:
+        type: int
+        default: 9600
+        description: API listen port.
+      logstash_api_auth_basic_username:
+        type: str
+        default: ""
+        description: API basic-auth username.
+      logstash_api_auth_basic_password:
+        type: str
+        default: ""
+        description: API basic-auth password; stored in the keystore as LOGSTASH_API_PASSWORD.
+      logstash_api_tls_enabled:
+        type: bool
+        default: false
+        description: Require TLS on the API; mandatory when the API is enabled.
+      logstash_api_tls_certificate:
+        type: str
+        default: ""
+        description: Path to the unencrypted API certificate.
+      logstash_api_tls_key:
+        type: str
+        default: ""
+        description: Path to the unencrypted API private key.
+      logstash_api_tls_ca_file:
+        type: str
+        default: ""
+        description: CA file used by role health checks to verify the API.
+
+      # Reload / pipeline change action
+      logstash_config_reload_automatic:
+        type: bool
+        default: true
+        description: Hot-reload pipelines.yml and pipeline files when they change.
+      logstash_config_reload_interval:
+        type: str
+        default: 3s
+        description: Automatic reload interval.
+      logstash_pipeline_change_action:
+        type: str
+        default: reload
+        choices: [reload, restart]
+        description: How changed pipelines are applied to running hosts.
+
+      # Pipeline defaults
+      logstash_pipeline_defaults:
+        type: dict
+        default:
+          batch_size: 125
+          batch_delay: 50
+          ordered: auto
+          ecs_compatibility: v8
+        description: Default pipeline settings rendered into logstash.yml; individual pipelines override.
+      logstash_pipeline_buffer_type:
+        type: str
+        default: ""
+        choices: ["", heap, direct]
+        description: Pipeline buffer type; empty leaves the Logstash default.
+      logstash_queue:
+        type: dict
+        default:
+          type: memory
+          path: "{{ logstash_path_data }}/queue"
+        description: Global queue defaults; per-pipeline queue settings merge over these.
+      logstash_dead_letter_queue:
+        type: dict
+        default:
+          enable: false
+          path: "{{ logstash_path_data }}/dead_letter_queue"
+        description: Global dead letter queue defaults.
+      logstash_queue_disk_check:
+        type: bool
+        default: true
+        description: Fail before changing anything if persisted queues cannot fit on their filesystems.
+      logstash_settings_extra:
+        type: dict
+        default: {}
+        description: Additional logstash.yml settings; may not repeat keys rendered by the role.
+
+      # Pipelines
+      logstash_pipelines:
+        type: list
+        elements: dict
+        default: []
+        description: Pipeline definitions; each entry takes id, state, tuning keys, queue, dead_letter_queue, settings, templates or config, or path_config.
+      logstash_pipelines_purge:
+        type: bool
+        default: true
+        description: Remove unmanaged *.conf files in logstash_pipeline_dir.
+      logstash_pipeline_validate:
+        type: bool
+        default: true
+        description: Validate each changed pipeline with logstash --config.test_and_exit before writing it.
+      logstash_pipeline_validate_heap:
+        type: str
+        default: 1g
+        description: Heap for pipeline validation JVM starts.
+
+      # Keystore
+      logstash_keystore_password:
+        type: str
+        default: ""
+        description: Optional keystore password, usually vaulted; written as LOGSTASH_KEYSTORE_PASS.
+      logstash_keystore_allow_unprotected:
+        type: bool
+        default: false
+        description: Explicitly allow Logstash's continue-without-password prompt.
+      logstash_keystore_entries:
+        type: dict
+        default: {}
+        description: Secrets referenced from pipelines as ${NAME}.
+      logstash_keystore_purge:
+        type: bool
+        default: false
+        description: Remove keystore entries not listed in logstash_keystore_entries.
+
+      # TLS
+      logstash_ssl_certificate_names:
+        type: list
+        elements: str
+        default: []
+        description: ssl_certificates entries to install into logstash_ssl_dir.
+      logstash_ssl_ca_certificate:
+        type: str
+        default: ""
+        description: Inline CA certificate content written to ca.crt.
+      logstash_ssl_ca_certificate_path:
+        type: str
+        default: ""
+        description: Path to a CA file already on the host, installed as ca.crt.
+      logstash_ssl_dir:
+        type: str
+        default: /etc/logstash/certs
+        description: Directory receiving certificates, keys and PKCS#8 copies.
+
+      # Plugins
+      logstash_plugins:
+        type: list
+        elements: raw
+        default: []
+        description: Plugins to install or remove; entries are names or dicts with name, version, source and state.
+      logstash_plugin_install_env:
+        type: dict
+        default: {}
+        description: Environment for logstash-plugin, e.g. an HTTPS proxy.
+      logstash_plugin_heap_size:
+        type: str
+        default: 1g
+        description: Heap for logstash-plugin commands.
+      logstash_plugins_update:
+        type: bool
+        default: false
+        description: Update unpinned plugins on every run, not only after upgrades.
+
+      # Operating system / systemd
+      logstash_systemd_limit_nofile:
+        type: int
+        default: 65535
+        description: systemd nofile limit for the service.
+      logstash_systemd_nice:
+        type: str
+        default: ""
+        description: Nice value; empty keeps the package default of 19.
+      logstash_systemd_timeout_stop_sec:
+        type: str
+        default: ""
+        description: systemd TimeoutStopSec; empty keeps the package default.
+      logstash_systemd_capabilities:
+        type: list
+        elements: str
+        default: []
+        description: Capabilities granted to the service, e.g. CAP_NET_BIND_SERVICE.
+      logstash_environment:
+        type: dict
+        default: {}
+        description: Extra environment for the service and pipeline validation.
+      logstash_manage_firewall:
+        type: bool
+        default: true
+        description: Manage firewall rules additively with firewalld or ufw.
+      logstash_firewall_zone:
+        type: str
+        default: public
+        description: firewalld zone for the rules.
+      logstash_firewall_ports:
+        type: list
+        elements: str
+        default: []
+        description: Input ports to open in firewalld or ufw.
+      logstash_firewall_services:
+        type: list
+        elements: str
+        default: []
+        description: Named firewalld services to allow.
+
+      # Restarts
+      logstash_restart_on_change:
+        type: bool
+        default: true
+        description: Restart through the rolling batches when changes require it.
+      logstash_force_restart:
+        type: bool
+        default: false
+        description: Force a restart even without changes.
+      logstash_restart_batch_size:
+        type: int
+        default: 1
+        description: Maximum number of hosts restarted at the same time.
+      logstash_restart_pause_seconds:
+        type: int
+        default: 0
+        description: Pause between restart batches.
+      logstash_api_retries:
+        type: int
+        default: 60
+        description: Retries for Logstash API readiness calls.
+      logstash_api_delay:
+        type: int
+        default: 5
+        description: Delay between Logstash API readiness calls.
+      logstash_api_timeout:
+        type: int
+        default: 30
+        description: Per-request HTTP timeout for Logstash API calls.
+      logstash_stop_retries:
+        type: int
+        default: 180
+        description: Retries while waiting for the service to stop.
+      logstash_stop_delay:
+        type: int
+        default: 5
+        description: Delay between stop checks.
+
+      # Hardened hosts
+      logstash_selinux_manage:
+        type: raw
+        default: auto
+        description: Manage SELinux file contexts for moved directories; auto, true or false.
+      logstash_selinux_data_type:
+        type: str
+        default: var_lib_t
+        description: SELinux type for logstash_path_data and queue paths.
+      logstash_selinux_log_type:
+        type: str
+        default: var_log_t
+        description: SELinux type for logstash_path_logs.
+      logstash_selinux_fcontexts:
+        type: dict
+        default: {}
+        description: Extra or overriding SELinux path contexts.
+      logstash_fapolicyd_trust:
+        type: raw
+        default: auto
+        description: Manage fapolicyd trust entries; auto, true or false.
+      logstash_fapolicyd_trust_paths:
+        type: list
+        elements: str
+        default: []
+        description: Extra paths trusted by fapolicyd besides shared libraries.
+      logstash_fapolicyd_trust_file:
+        type: str
+        default: ansible-logstash
+        description: File under /etc/fapolicyd/trust.d/ receiving the entries.
+      logstash_fapolicyd_force_trust:
+        type: bool
+        default: false
+        description: Rewrite fapolicyd trust entries even when nothing changed.
+      logstash_fapolicyd_native_dir:
+        type: str
+        default: /usr/local/lib/ansible-logstash
+        description: Directory receiving unpacked native libraries from jars.
+
+      # Network resilience
+      logstash_task_retries:
+        type: int
+        default: 3
+        description: Retries for tasks that download GPG keys, packages or plugins.
+      logstash_task_delay:
+        type: int
+        default: 15
+        description: Delay between download task retries.
+      logstash_download_async_timeout:
+        type: int
+        default: 3600
+        description: Maximum run time of async download jobs.
+      logstash_download_async_poll:
+        type: int
+        default: 15
+        description: Poll interval for async download jobs.
+      logstash_repo_timeout:
+        type: int
+        default: 120
+        description: dnf per-request timeout, Enterprise Linux only.
+      logstash_repo_retries:
+        type: int
+        default: 10
+        description: dnf download retries, Enterprise Linux only.
+      logstash_dnf_lock_timeout:
+        type: int
+        default: 300
+        description: dnf lock wait timeout.
+
+      # Logging
+      logstash_no_log:
+        type: bool
+        default: true
+        description: Legacy role logging switch; credential output is always suppressed.

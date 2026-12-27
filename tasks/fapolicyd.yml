@@ -31,7 +31,9 @@
 
 - name: fapolicyd | Parse recorded trust ownership
   ansible.builtin.set_fact:
-    _ls_fapolicyd_owner_lines: "{{ (_ls_fapolicyd_owner_raw.content | b64decode | split('\n') | reject('equalto', '') | list) if _ls_fapolicyd_owner_raw.content is defined else [] }}"
+    _ls_fapolicyd_owner_lines: >-
+      {{ (_ls_fapolicyd_owner_raw.content | b64decode | split('\n') | reject('equalto', '') | list)
+         if _ls_fapolicyd_owner_raw.content is defined else [] }}
   no_log: true
 
 - name: fapolicyd | Validate recorded trust ownership

@@ -102,7 +102,7 @@
     label: "{{ item.id }}"
   when:
     - logstash_queue_disk_check | bool
-    - _ls_pq_df is not skipped
+    - _ls_pq_df.stdout is defined
 
 - name: Queues | Verify filesystems can hold every persisted queue
   ansible.builtin.assert:
@@ -118,4 +118,4 @@
     label: "{{ item.key }}"
   when:
     - logstash_queue_disk_check | bool
-    - _ls_pq_df is not skipped
+    - _ls_pq_df.stdout is defined

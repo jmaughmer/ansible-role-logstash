@@ -19,6 +19,7 @@
     ca_path: "{{ _ls_api_ca_file | default(omit) }}"
   register: _ls_reload_snapshot
   no_log: true
+  diff: false
   failed_when: false
   check_mode: false
   when:
@@ -116,6 +117,7 @@
   # Validation settings can contain inline credentials as well as the existing
   # keystore/environment values, so keep this task's output masked.
   no_log: true
+  diff: false
 
 - name: Pipelines | Render pipelines.yml
   ansible.builtin.template:
@@ -126,6 +128,7 @@
     mode: "0640"
   register: _ls_pipelines_yml
   no_log: true
+  diff: false
 
 - name: Pipelines | Find pipeline files
   ansible.builtin.find:
@@ -158,6 +161,7 @@
          | select('in', _ls_reload_snapshot.json.pipelines | default({}) | dict2items
                         | selectattr('value.events', 'mapping') | map(attribute='key') | list) | list }}
   no_log: true
+  diff: false
 
 - name: Pipelines | Flag restart for pipeline changes
   ansible.builtin.set_fact:
@@ -166,3 +170,4 @@
     - _ls_pipelines_changed | bool
     - logstash_pipeline_change_action == 'restart'
   no_log: true
+  diff: false

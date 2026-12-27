@@ -25,8 +25,8 @@ dependency:
   enabled: false        # collections preinstalled on the control machine
 prerun: false
 
-# mlab/driver contract: exactly one NIC per guest, virtio,bridge=vmbr0,tag=10.
-# The prepare play asserts the resulting one-NIC VLAN 10 topology read-only.
+# mlab/driver contract: exactly one NIC per guest on the lab network.
+# The prepare play asserts the resulting one-NIC topology read-only.
 driver:
   name: molecule-proxmox
   options:

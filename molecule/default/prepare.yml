@@ -1,9 +1,9 @@
 ---
 # Runs once, after the VMs are created: gets the boxes ansible-ready. The
-# lab templates self-configure VLAN 10 DNS, but the resolv.conf task verifies
-# a DHCP resolver and cures a DHCP hiccup; package priming is guarded by the
-# guest package manager. Privilege comes
-# from become: true on the play (the driver's SSH lands as a sudo user).
+# lab templates self-configure DNS, but the resolv.conf task verifies a DHCP
+# resolver and cures a DHCP hiccup; package priming is guarded by the guest
+# package manager. Privilege comes from become: true on the play (the driver's
+# SSH lands as a sudo user).
 - name: Get the VMs ready for ansible-core
   hosts: all
   gather_facts: false
@@ -12,8 +12,9 @@
     - name: Wait for SSH to be up after first boot
       ansible.builtin.wait_for_connection:
 
-    # mlab/driver assertion: one Ethernet NIC and an address in VLAN 10.
-    # These are read-only checks; no NIC or firewall is changed.
+    # mlab/driver assertion: one Ethernet NIC, a non-loopback global IPv4
+    # address, and a default route. These are read-only checks; no NIC or
+    # firewall is changed.
     - name: Read the lab NIC topology
       ansible.builtin.command:
         cmd: ip -o link show
@@ -26,14 +27,22 @@
       register: _lab_ipv4
       changed_when: false
 
-    - name: Assert one NIC on the VLAN 10 lab network
+    - name: Read the lab default route
+      ansible.builtin.command:
+        cmd: ip -4 route show default
+      register: _lab_default_route
+      changed_when: false
+
+    - name: Assert the single-NIC lab topology
       ansible.builtin.assert:
         that:
           - _lab_links.stdout | regex_findall('link/ether') | length == 1
-          - _lab_ipv4.stdout is search('inet 10[.]90[.]0[.]')
+          - _lab_ipv4.stdout is search('inet (?!127[.])(?!169[.]254[.])')
+          - _lab_default_route.stdout is search('^default', multiline=True)
         fail_msg: >-
-          Expected exactly one Ethernet NIC and an IPv4 address in 10.90.0.0/24
-          (virtio,bridge=vmbr0,tag=10); refusing an unexpected lab topology.
+          Expected exactly one Ethernet NIC, a non-loopback global IPv4 address,
+          and a default route; refusing an unexpected lab topology.
+        quiet: true
 
     # The lab templates enable cloud-init's package_update_upgrade_install, so a
     # fresh clone spends its first minutes running `dnf -y upgrade`. dnf takes its

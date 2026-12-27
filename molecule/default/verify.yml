@@ -5,7 +5,7 @@
 # pass on a converged box.
 - name: Verify Logstash
   hosts: logstash
-  gather_facts: false
+  gather_facts: true
   become: true
   tasks:
     - name: Logstash service is active
@@ -24,9 +24,30 @@
       changed_when: false
       failed_when: (ls_service_enabled.stdout | trim) != 'enabled'
 
+    - name: The rendered molecule pipeline file exists
+      ansible.builtin.stat:
+        path: "{{ logstash_pipeline_dir }}/molecule.conf"
+      register: ls_pipeline_file
+      changed_when: false
+      no_log: true
+
+    - name: The molecule pipeline contains the expected generator/stdout config
+      ansible.builtin.slurp:
+        src: "{{ logstash_pipeline_dir }}/molecule.conf"
+      register: ls_pipeline_config
+      changed_when: false
+      no_log: true
+      failed_when: >
+        not ls_pipeline_file.stat.exists
+        or ls_pipeline_config.content is not defined
+        or not (ls_pipeline_config.content | b64decode is search('input\s*\{\s*generator'))
+        or not (ls_pipeline_config.content | b64decode is search('output\s*\{\s*stdout'))
+
     - name: The pipeline ran (events processed per Logstash's own stats)
       ansible.builtin.uri:
-        url: "{{ (hostvars[inventory_hostname]._ls_api_url | default('https://127.0.0.1:9600')) ~ '/_node/stats/pipelines/molecule' }}"
+        url: >-
+          https://{{ ansible_facts.default_ipv4.address }}:{{ logstash_api_http_port | default(9600) }}
+          /_node/stats/pipelines/molecule
         url_username: "{{ logstash_api_auth_basic_username | default(omit) }}"
         url_password: "{{ logstash_api_auth_basic_password | default(omit) }}"
         validate_certs: true
@@ -36,7 +57,7 @@
       until: ls_stats.json.pipelines.molecule.events.out | default(0) >= 10
       retries: 12
       delay: 5
-      when: hostvars[inventory_hostname]._ls_api_enabled | default(false) | bool
+      when: logstash_api_enabled | default(false) | bool
 
     - name: The package is at the role's default version
       ansible.builtin.command: dnf -q list installed logstash
